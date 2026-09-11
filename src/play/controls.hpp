@@ -16,8 +16,8 @@ class Controls {
         float pitch = 0.0f;
 
         float verticalVelocity = 0.0f;
-        float gravity = 9.81f;
-        float jumpStrength = 7.0f;
+        float gravity = 15.0f;
+        float jumpStrength = 10.0f;
 
         
     public:
