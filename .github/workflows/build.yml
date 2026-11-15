@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: nightly-release
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build ${{ matrix.platform }}
@@ -18,15 +22,16 @@ jobs:
 
     strategy:
       fail-fast: false
-
       matrix:
         include:
           - os: windows-latest
             platform: windows-x86_64
             target: x86_64-pc-windows-msvc
+
           - os: ubuntu-latest
             platform: linux-x86_64
             target: x86_64-unknown-linux-gnu
+
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -35,6 +40,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -75,10 +82,7 @@ jobs:
             "package/TheNineWorlds.exe"
 
           if (Test-Path "assets") {
-            Copy-Item `
-              "assets" `
-              "package/assets" `
-              -Recurse
+            Copy-Item "assets" "package/assets" -Recurse
           }
 
           Compress-Archive `
@@ -99,9 +103,7 @@ jobs:
 
           chmod +x package/TheNineWorlds
 
-          tar -czf \
-            TheNineWorlds-linux-x86_64.tar.gz \
-            -C package .
+          tar -czf TheNineWorlds-linux-x86_64.tar.gz -C package .
 
       - name: Upload Windows package
         if: runner.os == 'Windows'
@@ -109,6 +111,7 @@ jobs:
         with:
           name: windows-build
           path: TheNineWorlds-windows-x86_64.zip
+          if-no-files-found: error
           retention-days: 1
 
       - name: Upload Linux package
@@ -117,6 +120,7 @@ jobs:
         with:
           name: linux-build
           path: TheNineWorlds-linux-x86_64.tar.gz
+          if-no-files-found: error
           retention-days: 1
 
   release:
@@ -125,6 +129,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
       - name: Download Windows build
         uses: actions/download-artifact@v5
         with:
@@ -137,39 +146,48 @@ jobs:
           name: linux-build
           path: release
 
-      - name: Delete existing Nightly release
+      - name: Update Nightly Release
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        shell: bash
         run: |
+          set -euo pipefail
+
+          DATE=$(date -u +'%d/%m/%y')
+          MESSAGE=$(git log -1 --pretty=%s "$SHA")
+
+          echo "Updating nightly release..."
+
+          # Delete the existing release and its tag.
           gh release delete nightly \
-            --repo "${{ github.repository }}" \
+            --repo "$REPO" \
             --yes \
-            || true
+            --cleanup-tag || true
 
-      - name: Create Nightly release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          DATE=$(date +'%d/%m/%y')
-          MESSAGE=$(git log -1 --pretty=%s "${{ github.sha }}")
+          # Remove any leftover remote tag.
+          git push origin :refs/tags/nightly || true
 
+          # Create the new nightly release.
           gh release create nightly \
             release/TheNineWorlds-windows-x86_64.zip \
             release/TheNineWorlds-linux-x86_64.tar.gz \
-            --repo "${{ github.repository }}" \
+            --repo "$REPO" \
             --title "Nightly of $DATE" \
             --prerelease \
-            --latest=true \
-            --target "${{ github.sha }}" \
-            --notes "## TheNineWorlds Nightly
+            --target "$SHA" \
+            --notes "## The Nine Worlds Nightly
 
           **Nightly of $DATE**
 
           $MESSAGE
 
-          Commit: \`${{ github.sha }}\`
+          Commit: \`$SHA\`
 
           ### Downloads
 
           - **Windows x86_64** — \`TheNineWorlds-windows-x86_64.zip\`
           - **Linux x86_64** — \`TheNineWorlds-linux-x86_64.tar.gz\`"
+
+          echo "Nightly release successfully published!"
