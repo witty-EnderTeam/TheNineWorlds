@@ -22,19 +22,20 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            platform: windows-x64
+            platform: windows-x86_64
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            target: x86_64-unknown-linux-gnu
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Setup Ninja
-        uses: seanmiddleditch/gha-setup-ninja@master
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Setup LLVM
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "20"
-          env: true
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -42,6 +43,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            build-essential \
+            cmake \
             git \
             pkg-config \
             libgl1-mesa-dev \
@@ -56,17 +59,8 @@ jobs:
             libxkbcommon-dev \
             libasound2-dev
 
-      - name: Configure CMake
-        shell: pwsh
-        run: |
-          cmake -S . -B build `
-            -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_C_COMPILER=clang `
-            -DCMAKE_CXX_COMPILER=clang++
-
       - name: Build
-        run: cmake --build build --parallel
+        run: cargo build --locked --release --package nw-game --target ${{ matrix.target }}
 
       - name: Package Windows
         if: runner.os == 'Windows'
@@ -75,7 +69,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path package
 
           Copy-Item `
-            "build/TheNineWorlds.exe" `
+            "target\x86_64-pc-windows-msvc\release\nw-game.exe" `
             "package/TheNineWorlds.exe"
 
           if (Test-Path "assets") {
@@ -87,7 +81,7 @@ jobs:
 
           Compress-Archive `
             -Path "package/*" `
-            -DestinationPath "TheNineWorlds-windows-x64.zip"
+            -DestinationPath "TheNineWorlds-windows-x86_64.zip"
 
       - name: Package Linux
         if: runner.os == 'Linux'
@@ -95,7 +89,7 @@ jobs:
         run: |
           mkdir -p package
 
-          cp build/TheNineWorlds package/TheNineWorlds
+          cp target/x86_64-unknown-linux-gnu/release/nw-game package/TheNineWorlds
 
           if [ -d "assets" ]; then
             cp -r assets package/assets
@@ -104,7 +98,7 @@ jobs:
           chmod +x package/TheNineWorlds
 
           tar -czf \
-            TheNineWorlds-linux-x64.tar.gz \
+            TheNineWorlds-linux-x86_64.tar.gz \
             -C package .
 
       - name: Upload Windows package
@@ -112,7 +106,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: windows-build
-          path: TheNineWorlds-windows-x64.zip
+          path: TheNineWorlds-windows-x86_64.zip
           retention-days: 1
 
       - name: Upload Linux package
@@ -120,7 +114,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: linux-build
-          path: TheNineWorlds-linux-x64.tar.gz
+          path: TheNineWorlds-linux-x86_64.tar.gz
           retention-days: 1
 
   release:
@@ -133,6 +127,12 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: windows-build
+          path: release
+
+      - name: Download Linux build
+        uses: actions/download-artifact@v5
+        with:
+          name: linux-build
           path: release
 
       - name: Delete existing Nightly release
@@ -161,8 +161,8 @@ jobs:
           MESSAGE=$(git log -1 --pretty=%s "${{ github.sha }}")
 
           gh release create nightly \
-            release/TheNineWorlds-windows-x64.zip \
-            release/TheNineWorlds-linux-x64.tar.gz \
+            release/TheNineWorlds-windows-x86_64.zip \
+            release/TheNineWorlds-linux-x86_64.tar.gz \
             --repo "${{ github.repository }}" \
             --title "Nightly of $DATE" \
             --prerelease \
@@ -179,7 +179,7 @@ jobs:
 
           ### Downloads
 
-          - **Windows x64** — \`TheNineWorlds-windows-x64.zip\`
-          - **Linux x64** — \`TheNineWorlds-linux-x64.tar.gz\`
+          - **Windows x86_64** — \`TheNineWorlds-windows-x86_64.zip\`
+          - **Linux x86_64** — \`TheNineWorlds-linux-x86_64.tar.gz\`
           EOF
           )"
