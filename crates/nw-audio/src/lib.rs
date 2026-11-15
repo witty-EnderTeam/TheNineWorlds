@@ -1,1 +1,76 @@
-﻿// nw-audio
+﻿use bevy::{audio::Volume, prelude::*};
+use nw_core::GameSettings;
+
+pub struct NineWorldsAudioPlugin;
+
+#[derive(Component)]
+pub struct BackgroundMusic;
+
+#[derive(Message, Debug, Clone)]
+pub struct PlaySfxMessage {
+    pub asset_path: &'static str,
+    pub volume_scale: f32,
+}
+
+impl Plugin for NineWorldsAudioPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<PlaySfxMessage>()
+            .add_systems(Startup, setup_soundtrack)
+            .add_systems(Update, (sync_music_volume, handle_sfx_messages));
+    }
+}
+
+fn setup_soundtrack(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Option<Res<GameSettings>>,
+) {
+    let initial_volume = if let Some(settings) = settings {
+        settings.master_volume * settings.music_volume
+    } else {
+        0.55
+    };
+
+    let track = asset_server.load::<AudioSource>("audio/music/song1.ogg");
+    commands.spawn((
+        AudioPlayer(track),
+        PlaybackSettings {
+            mode: bevy::audio::PlaybackMode::Loop,
+            volume: Volume::Linear(initial_volume.clamp(0.0, 1.0)),
+            ..default()
+        },
+        BackgroundMusic,
+    ));
+}
+
+fn sync_music_volume(
+    settings: Res<GameSettings>,
+    mut music_sink: Query<&mut AudioSink, With<BackgroundMusic>>,
+) {
+    if settings.is_changed() {
+        let target_vol = (settings.master_volume * settings.music_volume).clamp(0.0, 1.0);
+        for mut sink in &mut music_sink {
+            sink.set_volume(Volume::Linear(target_vol));
+        }
+    }
+}
+
+fn handle_sfx_messages(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Res<GameSettings>,
+    mut sfx_messages: MessageReader<PlaySfxMessage>,
+) {
+    let base_vol = (settings.master_volume * settings.sfx_volume).clamp(0.0, 1.0);
+    for message in sfx_messages.read() {
+        let sound = asset_server.load::<AudioSource>(message.asset_path);
+        commands.spawn((
+            AudioPlayer(sound),
+            PlaybackSettings {
+                mode: bevy::audio::PlaybackMode::Despawn,
+                volume: Volume::Linear((base_vol * message.volume_scale).clamp(0.0, 1.0)),
+                ..default()
+            },
+        ));
+    }
+}

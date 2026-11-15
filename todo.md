@@ -186,23 +186,23 @@ The Nine Worlds/
 > **First major gameplay milestone: make a tiny piece of Miðgarðr that
 > can actually be walked around.**
 
--   [ ] Create terrain.
--   [ ] Create ground.
+-   [x] Create terrain.
+-   [x] Create ground.
 -   [ ] Add basic height variation.
--   [ ] Add trees/rocks.
--   [ ] Add a small path.
+-   [x] Add trees/rocks.
+-   [x] Add a small path.
 -   [ ] Add one small settlement.
 -   [ ] Add a few buildings.
--   [ ] Add collision.
--   [ ] Add player spawn.
--   [ ] Add player movement.
--   [ ] Add basic interaction.
+-   [x] Add collision.
+-   [x] Add player spawn.
+-   [x] Add player movement.
+-   [x] Add basic interaction.
 -   [ ] Add one NPC.
--   [ ] Add one interactable object.
+-   [x] Add one interactable object.
 -   [ ] Add one door.
--   [ ] Add one altar.
--   [ ] Add one rune interaction.
--   [ ] Add basic save/load.
+-   [x] Add one altar.
+-   [x] Add one rune interaction.
+-   [x] Add basic save/load.
 -   [ ] Make this prototype part of the actual Miðgarðr map.
 
 ------------------------------------------------------------------------
