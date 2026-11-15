@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -144,15 +146,6 @@ jobs:
             --yes \
             || true
 
-      - name: Delete existing Nightly tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git push \
-            origin \
-            --delete nightly \
-            || true
-
       - name: Create Nightly release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -168,8 +161,7 @@ jobs:
             --prerelease \
             --latest=true \
             --target "${{ github.sha }}" \
-            --notes "$(cat <<EOF
-          ## TheNineWorlds Nightly
+            --notes "## TheNineWorlds Nightly
 
           **Nightly of $DATE**
 
@@ -180,6 +172,4 @@ jobs:
           ### Downloads
 
           - **Windows x86_64** — \`TheNineWorlds-windows-x86_64.zip\`
-          - **Linux x86_64** — \`TheNineWorlds-linux-x86_64.tar.gz\`
-          EOF
-          )"
+          - **Linux x86_64** — \`TheNineWorlds-linux-x86_64.tar.gz\`"

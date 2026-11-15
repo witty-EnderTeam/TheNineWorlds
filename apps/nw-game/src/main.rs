@@ -22,7 +22,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
             ..default()
         }))
-        .add_plugins((nw_renderer::NineWorldsPlugin, menus::MenuPlugin))
+        .add_plugins((
+            nw_renderer::NineWorldsPlugin,
+            nw_audio::NineWorldsAudioPlugin,
+            menus::MenuPlugin,
+        ))
         .add_systems(
             OnEnter(states::GameState::Singleplayer),
             nw_renderer::setup_scene,

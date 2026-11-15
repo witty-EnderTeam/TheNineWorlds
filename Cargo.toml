@@ -19,6 +19,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "multi_threaded",
     "x11",
     "wayland",
+    "bevy_audio",
+    "vorbis",
+    "bevy_gltf",
 ] }
 bevy_ecs = "0.20.1"
 

@@ -8,6 +8,7 @@ license.workspace = true
 bevy.workspace = true
 bevy_egui = { version = "0.43.1", default-features = false, features = ["default_fonts", "render"] }
 glam.workspace = true
+nw-core = { path = "../nw-core" }
 nw-physics = { path = "../nw-physics" }
 serde.workspace = true
 serde_json.workspace = true
