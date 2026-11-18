@@ -122,12 +122,18 @@ impl Plugin for MenuPlugin {
                 EguiPrimaryContextPass,
                 ingame_hud_ui.run_if(in_state(GameState::InGameMultiplayer)),
             )
-            .add_systems(OnEnter(GameState::Singleplayer), (lock_cursor, on_enter_singleplayer))
+            .add_systems(
+                OnEnter(GameState::Singleplayer),
+                (lock_cursor, on_enter_singleplayer),
+            )
             .add_systems(
                 OnEnter(GameState::InGameMultiplayer),
                 (lock_cursor, on_enter_multiplayer),
             )
-            .add_systems(OnEnter(GameState::Paused), (unlock_cursor, reset_pause_state))
+            .add_systems(
+                OnEnter(GameState::Paused),
+                (unlock_cursor, reset_pause_state),
+            )
             .add_systems(OnEnter(GameState::TitleScreen), unlock_cursor)
             .add_systems(OnEnter(GameState::MultiplayerLobby), unlock_cursor)
             .add_systems(OnEnter(GameState::SettingsMenu), unlock_cursor);
@@ -1012,7 +1018,10 @@ fn paint_title_backdrop(ctx: &egui::Context, time_secs: f32) {
     painter.rect_filled(rect, CornerRadius::ZERO, theme::BG_DEEP);
 
     // Subtle atmospheric aurora / hearth glow on the right-center horizon
-    let glow_center = Pos2::new(rect.left() + rect.width() * 0.68, rect.top() + rect.height() * 0.44);
+    let glow_center = Pos2::new(
+        rect.left() + rect.width() * 0.68,
+        rect.top() + rect.height() * 0.44,
+    );
     let max_radius = rect.width().max(rect.height()) * 0.55;
     for (scale, color) in [
         (1.00, Color32::from_rgba_premultiplied(18, 34, 56, 70)),
@@ -1400,7 +1409,9 @@ fn control_row(ui: &mut egui::Ui, action: &str, binding: &str) {
 }
 
 fn percentage_slider(ui: &mut egui::Ui, label: &str, value: &mut f32) {
-    setting_slider(ui, label, value, 0.0..=1.0, |v| format!("{:.0}%", v * 100.0));
+    setting_slider(ui, label, value, 0.0..=1.0, |v| {
+        format!("{:.0}%", v * 100.0)
+    });
 }
 
 fn setting_slider(
@@ -1429,7 +1440,8 @@ fn setting_slider(
 
 fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
-    let lerp_u8 = |x: u8, y: u8| -> u8 { ((x as f32) + ((y as f32) - (x as f32)) * t).round() as u8 };
+    let lerp_u8 =
+        |x: u8, y: u8| -> u8 { ((x as f32) + ((y as f32) - (x as f32)) * t).round() as u8 };
     Color32::from_rgba_unmultiplied(
         lerp_u8(a.r(), b.r()),
         lerp_u8(a.g(), b.g()),
@@ -1467,7 +1479,8 @@ fn ingame_hud_ui(
                     ui.set_width(332.0);
                     ui.vertical_centered(|ui| {
                         // Sliding compass ticks
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(320.0, 22.0), Sense::hover());
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::new(320.0, 22.0), Sense::hover());
                         let painter = ui.painter();
 
                         let center_x = rect.center().x;
@@ -1478,9 +1491,18 @@ fn ingame_hud_ui(
                         let marker_top = Pos2::new(center_x, rect.top());
                         let marker_left = Pos2::new(center_x - 4.5, rect.top() + 6.0);
                         let marker_right = Pos2::new(center_x + 4.5, rect.top() + 6.0);
-                        painter.line_segment([marker_top, marker_left], Stroke::new(1.4, theme::GOLD_BRIGHT));
-                        painter.line_segment([marker_left, marker_right], Stroke::new(1.4, theme::GOLD_BRIGHT));
-                        painter.line_segment([marker_right, marker_top], Stroke::new(1.4, theme::GOLD_BRIGHT));
+                        painter.line_segment(
+                            [marker_top, marker_left],
+                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                        );
+                        painter.line_segment(
+                            [marker_left, marker_right],
+                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                        );
+                        painter.line_segment(
+                            [marker_right, marker_top],
+                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                        );
 
                         // Visible range +/- 60 degrees (120 degree field of view)
                         let pixels_per_deg = 320.0 / 120.0;
@@ -1497,20 +1519,34 @@ fn ingame_hud_ui(
 
                         for deg in (0..360).step_by(15) {
                             let mut diff = (deg as f32) - yaw_deg;
-                            while diff > 180.0 { diff -= 360.0; }
-                            while diff < -180.0 { diff += 360.0; }
+                            while diff > 180.0 {
+                                diff -= 360.0;
+                            }
+                            while diff < -180.0 {
+                                diff += 360.0;
+                            }
 
                             if diff.abs() <= 60.0 {
                                 let x = center_x + diff * pixels_per_deg;
                                 if x >= rect.left() && x <= rect.right() {
-                                    if let Some(&(_, label)) = cardinals.iter().find(|(c, _)| *c == deg) {
+                                    if let Some(&(_, label)) =
+                                        cardinals.iter().find(|(c, _)| *c == deg)
+                                    {
                                         let is_cardinal = deg % 90 == 0;
                                         painter.text(
                                             Pos2::new(x, mid_y + 3.0),
                                             Align2::CENTER_CENTER,
                                             label,
-                                            FontId::proportional(if is_cardinal { 11.5 } else { 10.0 }),
-                                            if is_cardinal { theme::GOLD_BRIGHT } else { theme::TEXT_MUTED },
+                                            FontId::proportional(if is_cardinal {
+                                                11.5
+                                            } else {
+                                                10.0
+                                            }),
+                                            if is_cardinal {
+                                                theme::GOLD_BRIGHT
+                                            } else {
+                                                theme::TEXT_MUTED
+                                            },
                                         );
                                     } else {
                                         painter.line_segment(
@@ -1552,13 +1588,30 @@ fn ingame_hud_ui(
                                 .font(FontId::monospace(11.0))
                                 .color(theme::CRIMSON),
                         );
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
                         let painter = ui.painter();
-                        painter.rect_filled(rect, CornerRadius::same(3), Color32::from_rgb(32, 18, 18));
+                        painter.rect_filled(
+                            rect,
+                            CornerRadius::same(3),
+                            Color32::from_rgb(32, 18, 18),
+                        );
                         let health_ratio = (stats.health / stats.max_health).clamp(0.0, 1.0);
-                        let fill_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width() * health_ratio, rect.height()));
-                        painter.rect_filled(fill_rect, CornerRadius::same(3), Color32::from_rgb(196, 52, 52));
-                        painter.rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, theme::BORDER_SUBTLE), StrokeKind::Inside);
+                        let fill_rect = Rect::from_min_size(
+                            rect.min,
+                            Vec2::new(rect.width() * health_ratio, rect.height()),
+                        );
+                        painter.rect_filled(
+                            fill_rect,
+                            CornerRadius::same(3),
+                            Color32::from_rgb(196, 52, 52),
+                        );
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::same(3),
+                            Stroke::new(1.0, theme::BORDER_SUBTLE),
+                            StrokeKind::Inside,
+                        );
 
                         ui.label(
                             RichText::new(format!("{:.0}", stats.health))
@@ -1576,11 +1629,19 @@ fn ingame_hud_ui(
                                 .font(FontId::monospace(11.0))
                                 .color(theme::GOLD),
                         );
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
                         let painter = ui.painter();
-                        painter.rect_filled(rect, CornerRadius::same(3), Color32::from_rgb(34, 28, 16));
+                        painter.rect_filled(
+                            rect,
+                            CornerRadius::same(3),
+                            Color32::from_rgb(34, 28, 16),
+                        );
                         let stamina_ratio = (stats.stamina / stats.max_stamina).clamp(0.0, 1.0);
-                        let fill_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width() * stamina_ratio, rect.height()));
+                        let fill_rect = Rect::from_min_size(
+                            rect.min,
+                            Vec2::new(rect.width() * stamina_ratio, rect.height()),
+                        );
                         let bar_color = if stats.is_exhausted {
                             Color32::from_rgb(180, 110, 40)
                         } else if stats.is_sprinting {
@@ -1589,7 +1650,12 @@ fn ingame_hud_ui(
                             theme::GOLD
                         };
                         painter.rect_filled(fill_rect, CornerRadius::same(3), bar_color);
-                        painter.rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, theme::BORDER_SUBTLE), StrokeKind::Inside);
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::same(3),
+                            Stroke::new(1.0, theme::BORDER_SUBTLE),
+                            StrokeKind::Inside,
+                        );
 
                         ui.label(
                             RichText::new(format!("{:.0}", stats.stamina))
@@ -1615,46 +1681,49 @@ fn ingame_hud_ui(
         && let Some((_, _, title, prompt)) = interaction.nearby
     {
         egui::Area::new(Id::new("ingame_interact_prompt"))
-                .fixed_pos(Pos2::new(viewport.center().x - 170.0, viewport.height() - 110.0))
-                .order(Order::Foreground)
-                .show(context, |ui| {
-                    egui::Frame::new()
-                        .fill(theme::PANEL_BG)
-                        .stroke(Stroke::new(1.2, theme::GOLD))
-                        .corner_radius(CornerRadius::same(6))
-                        .inner_margin(Margin::symmetric(16, 8))
-                        .show(ui, |ui| {
-                            ui.set_width(308.0);
-                            ui.horizontal(|ui| {
-                                egui::Frame::new()
-                                    .fill(theme::GOLD)
-                                    .corner_radius(CornerRadius::same(4))
-                                    .inner_margin(Margin::symmetric(6, 2))
-                                    .show(ui, |ui| {
-                                        ui.label(
-                                            RichText::new("E")
-                                                .font(FontId::monospace(12.0))
-                                                .color(Color32::from_rgb(12, 16, 22))
-                                                .strong(),
-                                        );
-                                    });
-                                ui.add_space(6.0);
-                                ui.vertical(|ui| {
+            .fixed_pos(Pos2::new(
+                viewport.center().x - 170.0,
+                viewport.height() - 110.0,
+            ))
+            .order(Order::Foreground)
+            .show(context, |ui| {
+                egui::Frame::new()
+                    .fill(theme::PANEL_BG)
+                    .stroke(Stroke::new(1.2, theme::GOLD))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(Margin::symmetric(16, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(308.0);
+                        ui.horizontal(|ui| {
+                            egui::Frame::new()
+                                .fill(theme::GOLD)
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
                                     ui.label(
-                                        RichText::new(title)
-                                            .font(FontId::proportional(12.5))
-                                            .color(theme::GOLD_BRIGHT)
+                                        RichText::new("E")
+                                            .font(FontId::monospace(12.0))
+                                            .color(Color32::from_rgb(12, 16, 22))
                                             .strong(),
                                     );
-                                    ui.label(
-                                        RichText::new(prompt)
-                                            .font(FontId::proportional(11.5))
-                                            .color(theme::TEXT_PRIMARY),
-                                    );
                                 });
+                            ui.add_space(6.0);
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new(title)
+                                        .font(FontId::proportional(12.5))
+                                        .color(theme::GOLD_BRIGHT)
+                                        .strong(),
+                                );
+                                ui.label(
+                                    RichText::new(prompt)
+                                        .font(FontId::proportional(11.5))
+                                        .color(theme::TEXT_PRIMARY),
+                                );
                             });
                         });
-                });
+                    });
+            });
     }
 
     // 4. Runestone & Altar Commune Lore Modal (Center-Screen)
@@ -1664,7 +1733,10 @@ fn ingame_hud_ui(
         painter.rect_filled(viewport, 0.0, theme::SCRIM);
 
         egui::Area::new(Id::new("ingame_rune_modal"))
-            .fixed_pos(Pos2::new(viewport.center().x - 260.0, (viewport.center().y - 180.0).max(30.0)))
+            .fixed_pos(Pos2::new(
+                viewport.center().x - 260.0,
+                (viewport.center().y - 180.0).max(30.0),
+            ))
             .order(Order::Foreground)
             .show(context, |ui| {
                 egui::Frame::new()
@@ -1723,7 +1795,8 @@ fn ingame_hud_ui(
                                 theme::GOLD,
                                 260.0,
                             )
-                            .clicked() {
+                            .clicked()
+                            {
                                 interaction.active_dialogue = None;
                             }
                         });
@@ -1734,7 +1807,10 @@ fn ingame_hud_ui(
     // 5. Controls Guide Pill in bottom-right corner
     if settings.show_controls_hint {
         egui::Area::new(Id::new("ingame_controls_guide"))
-            .fixed_pos(Pos2::new(viewport.width() - 400.0, viewport.height() - 42.0))
+            .fixed_pos(Pos2::new(
+                viewport.width() - 400.0,
+                viewport.height() - 42.0,
+            ))
             .order(Order::Foreground)
             .show(context, |ui| {
                 egui::Frame::new()
