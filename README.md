@@ -1,36 +1,27 @@
-# The Nine Worlds
+# The Nine Worlds — Root Repository
 
-A Norse mythology inspired 3D action-adventure RPG.
+This repository is now the **home for docs, lore, and project meta only**.
+The actual code lives in two independent sub-repositories:
 
-The game runtime uses Bevy 0.20.1 for its application, windowing, input, and 3D rendering.
-Use Rust 1.97.1 or newer.
-
-The prototype starts at a title screen. Singleplayer begins the scene, which supports third-person
-WASD movement, mouse look, and Space to jump. Press Escape to pause or resume; the menus provide
-an option to return to the title screen. The title screen can exit the application. The humanoid
-test character uses Jolt gravity and floor collision.
+| Sub-repo | What it contains |
+|----------|------------------|
+| [`game/`](game/README.md) | Bevy game runtime — all game crates, the editor, and the player binary. |
+| [`server/`](server/README.md) | Dedicated server with its own GUI, networking, and a stripped-down `nw-core`/`nw-physics`. |
 
 ## Project structure
 
-- apps/       Game and editor executables
-- crates/     Engine and gameplay systems
-- assets/     Models, textures, audio and world content
-- config/     Game configuration
-- docs/       Design and technical documentation
-- tests/      Automated tests
-- scripts/    Development utilities
+- `game/` — Game workspace (own git repo, own Cargo workspace).
+- `server/` — Server workspace (own git repo, own Cargo workspace).
+- `assets/` — Models, textures, audio and world content (tracked in the game repo).
+- `LORE.md` — Worldbuilding canon.
+- `todo.md` — Development roadmap.
+- `landing.html` — Public landing page.
 
 ## Build
 
-```powershell
-cargo build
-cargo run -p nw-game
-```
+See the sub-repo READMEs for build instructions. The root `Cargo.toml` is kept for
+reference but no longer builds anything on its own.
 
-## Check
+## License
 
-```powershell
-cargo check --workspace
-cargo fmt --all
-cargo clippy --workspace
-```
+See `LICENSE`. It is currently a draft source-available licence, not an open-source licence.

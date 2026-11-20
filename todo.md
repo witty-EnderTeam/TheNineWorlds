@@ -4,10 +4,14 @@
 > **Genre:** Large-scale 3D solo/indie action-adventure / exploration
 > RPG\
 > **Setting:** Norse mythology-inspired\
-> **Primary language:** C++\
-> **Graphics/game library:** raylib\
-> **Build system:** CMake\
-> **Target:** Windows initially
+> **Primary language:** Rust (edition 2024)\
+> **Engine/game library:** Bevy (rendering, input, audio), Jolt via `oxijolt` (physics), egui (menus/HUD)\
+> **Build system:** Cargo workspace\
+> **Target:** Windows and Linux (nightly CI builds)
+>
+> **Status note:** this project was originally started in C++/raylib and
+> is now Rust/Bevy. Checkboxes below were re-audited against the Rust code
+> on 2026-11-18; only items verifiable in the current code are checked.
 >
 > This is a living development roadmap, not a promise that every item
 > must be implemented exactly as written. Early prototypes should become
@@ -18,68 +22,40 @@
 ## 1.1 Repository
 
 -   [x] Create project repository.
--   [x] Establish source directory.
--   [x] Establish dependency directory.
--   [x] Establish build directory.
--   [x] Establish CMake project.
--   [x] Configure raylib dependency.
--   [x] Automatically use a local raylib checkout when available.
--   [x] Fetch/clone raylib when it is missing.
--   [x] Glob source files under `src/` rather than manually listing
-    every `.cpp`.
--   [x] Configure C++ compiler.
--   [x] Configure clang/LLVM toolchain.
--   [x] Configure Debug build.
--   [x] Configure Release build.
--   [x] Make Debug retain the console for logs.
--   [x] Make Release use the Windows GUI subsystem.
--   [x] Add `.gitignore`.
--   [x] Add README.
--   [x] Add license. (GPLV3)
--   [x] Add CI build.
+-   [x] Cargo workspace (`apps/*`, `crates/*`).
+-   [x] Bevy dependency configured.
+-   [x] Jolt physics (`oxijolt`) integrated.
+-   [x] Debug and Release builds via Cargo.
+-   [x] `.gitignore`.
+-   [x] Git LFS rules for large binary assets (`.gitattributes`).
+-   [x] README.
+-   [x] License file (custom source-available draft, see `LICENSE`).
+-   [x] CI nightly build for Windows and Linux.
+-   [x] CI check workflow (fmt, clippy, tests) on pull requests.
+-   [ ] Decide final license and have it reviewed (README, `Cargo.toml` and
+    `LICENSE` must agree).
+-   [ ] Extend Git LFS rules to `.glb`, audio and JPEG assets.
 
 ## 1.2 Initial directory architecture
 
-Possible long-term structure:
+Current layout:
+
+``` text
 The Nine Worlds/
-├── CMakeLists.txt
-├── README.md
-├── LICENSE
-├── todo.md
+├── Cargo.toml            (workspace)
+├── LORE.md               (worldbuilding canon)
+├── todo.md               (this roadmap)
+├── apps/
+│   ├── nw-game/          (game executable, menus + HUD)
+│   └── nw-editor/        (placeholder)
+├── crates/
+│   ├── nw-core/          (settings, stats, interaction types)
+│   ├── nw-renderer/      (scene, camera, controls, interaction)
+│   ├── nw-physics/       (Jolt player physics + tests)
+│   ├── nw-audio/         (music + SFX)
+│   └── nw-assets, nw-world, nw-gameplay, nw-ui, nw-tools   (empty stubs)
 ├── assets/
-│   ├── textures/
-│   ├── models/
-│   ├── audio/
-│   ├── fonts/
-│   ├── shaders/
-│   └── data/
-├── dependencies/
-├── docs/
-├── saves/
-├── src/
-│   ├── main.cpp
-│   ├── game.cpp
-│   ├── game.hpp
-│   ├── core/
-│   ├── graphics/
-│   ├── input/
-│   ├── world/
-│   ├── entities/
-│   ├── player/
-│   ├── combat/
-│   ├── interaction/
-│   ├── inventory/
-│   ├── runes/
-│   ├── quests/
-│   ├── dialogue/
-│   ├── factions/
-│   ├── ai/
-│   ├── audio/
-│   ├── save/
-│   ├── streaming/
-│   ├── networking/
-│   └── ui/
-└── tools/
+└── docs/                 (design decisions, open questions)
 ```
 
 -   [ ] Create only directories when they become useful.
@@ -89,27 +65,17 @@ The Nine Worlds/
 
 # 2. Game Loop
 
--   [x] Create `Game`.
--   [x] Create constructor.
--   [x] Create destructor.
--   [x] Initialize raylib.
--   [x] Create window.
--   [x] Set target FPS.
--   [x] Create `run()`.
--   [x] Create `update()`.
--   [x] Create `draw()`.
--   [x] Handle `WindowShouldClose()`.
--   [ ] Separate fixed-step simulation from rendering if needed.
--   [ ] Track `deltaTime`.
+-   [x] Window and app loop (Bevy `App` + `DefaultPlugins`).
+-   [x] Fixed-step physics separated from rendering (accumulator, 0.1 s cap).
+-   [x] Game states (`GameState` enum).
+-   [x] Main menu state.
+-   [x] Gameplay state.
+-   [x] Pause state.
+-   [ ] Track and expose `deltaTime` to gameplay systems consistently.
 -   [ ] Add frame timing.
 -   [ ] Add FPS display in debug mode.
 -   [ ] Add frame-time graph/debug overlay.
--   [ ] Add global pause state.
--   [ ] Add game states.
 -   [ ] Add loading state.
--   [ ] Add main menu state.
--   [ ] Add gameplay state.
--   [ ] Add pause state.
 -   [ ] Add save/load state.
 -   [ ] Add transition state.
 
@@ -118,25 +84,19 @@ The Nine Worlds/
 # 3. 3D Rendering Basics
 
 -   [x] Initialize 3D camera.
--   [x] Enter `BeginMode3D()`.
--   [x] Draw a 3D object.
--   [x] Exit `EndMode3D()`.
--   [x] Understand `position`, `target`, `up`, `fovy`, and projection.
--   [x] Understand world coordinates.
--   [x] Understand X/Y/Z.
--   [x] Understand camera orientation.
--   [x] Understand perspective projection.
+-   [x] Draw 3D objects (primitive meshes).
+-   [x] Perspective projection with configurable FOV.
 -   [ ] Understand model transforms.
 -   [ ] Understand local vs world coordinates.
 -   [ ] Understand matrices.
 -   [ ] Understand vectors.
 -   [ ] Understand quaternions well enough to use them when appropriate.
--   [ ] Add basic lighting.
--   [ ] Add shadows.
--   [ ] Add materials.
+-   [x] Add basic lighting (directional sun, ambient, flickering point light).
+-   [x] Add shadows (enabled on sun and fire light).
+-   [x] Add materials (`StandardMaterial`, emissive runes and fire).
 -   [ ] Add textures.
 -   [ ] Add sky/background.
--   [ ] Add fog.
+-   [x] Add fog (distance fog).
 -   [ ] Add atmospheric effects.
 -   [ ] Add water rendering.
 -   [ ] Add particles.
@@ -148,12 +108,9 @@ The Nine Worlds/
 
 ## 4.1 Free camera
 
--   [x] Disable cursor.
--   [x] Read mouse delta.
--   [x] Convert mouse movement into yaw/pitch.
+-   [x] Lock/hide cursor in gameplay, unlock in menus.
+-   [x] Read mouse delta and convert to yaw/pitch.
 -   [x] Prevent pitch from flipping over.
--   [x] Calculate forward direction.
--   [x] Update camera target.
 -   [ ] Move camera using keyboard.
 -   [ ] Add configurable movement speed.
 -   [ ] Add acceleration/deceleration.
@@ -161,15 +118,15 @@ The Nine Worlds/
 -   [ ] Add vertical movement.
 -   [ ] Add fast debug movement.
 -   [ ] Add slow precision movement.
--   [ ] Add camera sensitivity setting.
+-   [x] Add camera sensitivity setting.
 -   [ ] Add optional inverted Y.
 -   [ ] Add optional inverted X.
 -   [ ] Add cursor lock/unlock.
 
 ## 4.2 Final player camera
 
--   [ ] Decide first-person vs third-person.
--   [ ] Implement player-relative camera.
+-   [x] Decide first-person vs third-person (currently third-person orbit camera with scroll zoom).
+-   [x] Implement player-relative camera.
 -   [ ] Add camera collision.
 -   [ ] Add camera smoothing.
 -   [ ] Add camera shake.
@@ -186,23 +143,22 @@ The Nine Worlds/
 > **First major gameplay milestone: make a tiny piece of Miðgarðr that
 > can actually be walked around.**
 
--   [x] Create terrain.
--   [x] Create ground.
+-   [x] Create ground (flat 130 x 130 plane).
 -   [ ] Add basic height variation.
 -   [x] Add trees/rocks.
 -   [x] Add a small path.
 -   [ ] Add one small settlement.
 -   [ ] Add a few buildings.
--   [x] Add collision.
+-   [ ] Add collision for props (currently only the floor has a collider).
 -   [x] Add player spawn.
 -   [x] Add player movement.
 -   [x] Add basic interaction.
 -   [ ] Add one NPC.
--   [x] Add one interactable object.
+-   [x] Add one interactable object (Runestone of Dagaz).
 -   [ ] Add one door.
 -   [x] Add one altar.
 -   [x] Add one rune interaction.
--   [x] Add basic save/load.
+-   [ ] Add basic save/load (not yet implemented in the Rust version).
 -   [ ] Make this prototype part of the actual Miðgarðr map.
 
 ------------------------------------------------------------------------
@@ -213,10 +169,10 @@ The Nine Worlds/
 -   [ ] Transform.
 -   [ ] Velocity.
 -   [ ] Acceleration.
--   [ ] Movement.
--   [ ] Gravity.
--   [ ] Jumping.
--   [ ] Ground detection.
+-   [x] Movement.
+-   [x] Gravity.
+-   [x] Jumping.
+-   [x] Ground detection.
 -   [ ] Slopes.
 -   [ ] Step handling.
 -   [ ] Collision.
@@ -224,8 +180,8 @@ The Nine Worlds/
 -   [ ] Climbing where appropriate.
 -   [ ] Falling.
 -   [ ] Environmental hazards.
--   [ ] Stamina if the final design needs it.
--   [ ] Health.
+-   [x] Stamina (sprint cost and exhaustion lock).
+-   [x] Health (stat exists; no damage sources yet).
 -   [ ] Status effects.
 -   [ ] Death state.
 -   [ ] Respawn.
@@ -244,16 +200,16 @@ The Nine Worlds/
 Create a general system rather than hardcoding every interaction.
 
 -   [ ] Raycast/interaction detection.
--   [ ] Interaction range.
--   [ ] Interactable interface/component.
--   [ ] Interaction prompt.
+-   [x] Interaction range.
+-   [x] Interactable interface/component.
+-   [x] Interaction prompt.
 -   [ ] Context-sensitive actions.
 -   [ ] Doors.
 -   [ ] Chests.
 -   [ ] NPCs.
--   [ ] Altars.
+-   [x] Altars.
 -   [ ] Books.
--   [ ] Rune inscriptions.
+-   [x] Rune inscriptions.
 -   [ ] Levers.
 -   [ ] Environmental objects.
 -   [ ] Hidden objects.
@@ -1387,7 +1343,7 @@ Implement different simulation detail based on distance.
 -   [ ] Environmental hazards.
 -   [ ] Projectile collision if required.
 -   [ ] Character collision.
--   [ ] Decide whether raylib collision primitives are sufficient.
+-   [ ] Decide whether Jolt (`oxijolt`) covers all collision needs (terrain, props, triggers).
 -   [ ] Introduce a dedicated physics library only if the game's needs
     justify it.
 
@@ -1637,16 +1593,17 @@ Potential data formats:
 
 ------------------------------------------------------------------------
 
-# 66. Networking / Rust Exploration
+# 66. Networking
 
-> Networking can be a separate subsystem/project if useful. The goal is
-> to learn Rust without forcing the entire game to be Rust.
+> The game is now entirely Rust, so there is no language boundary to
+> design. **Current status:** the multiplayer lobby screen exists as UI
+> only; there is no networking code, and the `InGameMultiplayer` state
+> does not yet spawn a scene. Consider hiding the lobby button until
+> networking is a committed feature.
 
 -   [ ] Decide whether networking is actually needed for the final game.
--   [ ] Create a small Rust networking component if appropriate.
--   [ ] Define C++ ↔ Rust boundary only if needed.
--   [ ] Decide IPC vs static/shared library vs C ABI.
--   [ ] Keep the boundary narrow.
+-   [ ] Choose a networking crate/approach if multiplayer is committed.
+-   [ ] Keep networking behind a narrow interface.
 -   [ ] Define serialization format.
 -   [ ] Define message types.
 -   [ ] Handle connection state.
@@ -1872,38 +1829,35 @@ Concept
 
 ## Milestone 0 --- Project
 
--   [x] CMake.
--   [x] raylib.
--   [x] Compiler.
+-   [x] Cargo workspace.
+-   [x] Bevy.
 -   [x] Debug build.
 -   [x] Release build.
--   [x] Source globbing.
--   [x] Basic game class.
+-   [x] CI nightly builds.
+-   [x] Basic app and state machine.
 
 ## Milestone 1 --- 3D Prototype
 
 -   [x] Window.
 -   [x] Game loop.
 -   [x] 3D camera.
--   [x] Free camera.
 -   [x] Mouse look.
 -   [x] Pitch clamp.
--   [ ] Camera movement.
--   [ ] Cube.
--   [ ] Ground.
--   [ ] Lighting.
+-   [x] Camera movement (third-person orbit).
+-   [x] Ground.
+-   [x] Lighting.
 
 ## Milestone 2 --- Miðgarðr Prototype
 
--   [ ] Tiny terrain.
--   [ ] Player.
--   [ ] Collision.
--   [ ] Basic interaction.
+-   [x] Tiny terrain (flat glade).
+-   [x] Player.
+-   [ ] Collision (floor only so far).
+-   [x] Basic interaction.
 -   [ ] Tiny settlement.
 -   [ ] NPC.
 -   [ ] Door.
--   [ ] Altar.
--   [ ] First rune.
+-   [x] Altar.
+-   [x] First rune (Dagaz).
 -   [ ] Save.
 
 ## Milestone 3 --- Core Systems

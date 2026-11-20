@@ -90,6 +90,34 @@ impl FirstPersonPhysics {
             position.z as f32,
         ))
     }
+
+    /// Zeroes all velocity, freezing the player in place (used while a menu
+    /// is open). Gravity will still pull on the body on the next step.
+    pub fn freeze(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        self.world
+            .body_mut(self.player)?
+            .set_linear_velocity(PhysicsVec3::ZERO)?;
+        Ok(())
+    }
+
+    /// Teleports the player to a new position with zero velocity.
+    pub fn teleport(&mut self, position: Vec3) -> Result<(), Box<dyn std::error::Error>> {
+        if !position.is_finite() {
+            return Err(std::io::Error::other("Player teleport position must be finite").into());
+        }
+
+        use oxijolt::prelude::Activation;
+        self.world
+            .body_mut(self.player)?
+            .set_position(
+                RVec3::new(position.x, position.y, position.z),
+                Activation::Activate,
+            )?;
+        self.world
+            .body_mut(self.player)?
+            .set_linear_velocity(PhysicsVec3::ZERO)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

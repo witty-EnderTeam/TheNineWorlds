@@ -1,6 +1,19 @@
+# Build artifacts
 /target/
 /build/
+
+# Editor / IDE
 /.vscode/
 *.log
 *.tmp
 *.bak
+
+# Blender auto-backups and accidental archives
+*.blend1
+*.blend2
+*.zip
+*.tar.gz
+
+# Sub-repositories — the code lives here, not in this repo
+/game/
+/server/

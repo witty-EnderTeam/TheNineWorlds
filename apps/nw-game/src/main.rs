@@ -1,6 +1,6 @@
 use bevy::{
     prelude::*,
-    window::{CursorGrabMode, CursorOptions},
+    window::{CursorGrabMode, CursorOptions, MonitorSelection, WindowMode},
 };
 
 mod menus;
@@ -12,6 +12,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "The Nine Worlds".into(),
+                // Borderless fullscreen is the default: it fills the monitor
+                // without the driver-specific cost of exclusive fullscreen, and
+                // lets the user Alt-Tab away cleanly.
+                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
                 resolution: (1280, 720).into(),
                 ..default()
             }),

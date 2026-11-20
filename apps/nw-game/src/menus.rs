@@ -1,19 +1,24 @@
 use bevy::{
     app::AppExit,
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PrimaryWindow},
+    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow},
 };
+use tracing::info;
 use bevy_egui::{
     EguiContexts, EguiPrimaryContextPass,
     egui::{
-        self, Align2, Color32, CornerRadius, FontId, Id, LayerId, Margin, Order, Pos2, Rect,
-        RichText, Sense, Stroke, StrokeKind, Vec2,
+        self, Align2, Color32, ColorImage, CornerRadius, FontId, Id, LayerId, Margin, Order, Pos2, Rect,
+        RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
     },
 };
 
 use crate::states::GameState;
-use nw_core::{ActiveInteraction, PlayerStats, RuneKnowledge};
+use nw_core::{
+    ActiveInteraction, ChapterProgress, InteractableKind, NineWorld, PlayerStats, PlayerStatsSave,
+    RuneKnowledge, SaveFile, StorySave, WorldState,
+};
 use nw_renderer::CameraLook;
+use webbrowser;
 
 pub struct MenuPlugin;
 
@@ -86,6 +91,43 @@ struct MenuNavigation {
     confirm_quit_to_title: bool,
 }
 
+/// Tracks the animation drop-down menu state.
+#[derive(Resource, Default)]
+struct AnimationMenu {
+    pub open: bool,
+    pub selected: AvatarPose,
+}
+
+/// Player avatar pose states displayed in the animation menu.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum AvatarPose {
+    #[default]
+    Idle,
+    Walk,
+    Sprint,
+    Jump,
+}
+
+impl AvatarPose {
+    fn label(self) -> &'static str {
+        match self {
+            AvatarPose::Idle => "Idle",
+            AvatarPose::Walk => "Walk",
+            AvatarPose::Sprint => "Sprint",
+            AvatarPose::Jump => "Jump",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            AvatarPose::Idle => "⏸",
+            AvatarPose::Walk => "🚶",
+            AvatarPose::Sprint => "🏃",
+            AvatarPose::Jump => "⬆",
+        }
+    }
+}
+
 // ============================================================================
 // Plugin Setup
 // ============================================================================
@@ -94,10 +136,14 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<GameState>()
             .init_resource::<MultiplayerConfig>()
-            .init_resource::<GameSettings>()
+            .insert_resource(GameSettings::load_or_default())
+            .insert_resource(SaveFile::load_or_default())
             .init_resource::<MenuNavigation>()
-            .add_systems(Startup, setup_menu_camera)
-            .add_systems(Update, toggle_pause)
+            .init_resource::<AnimationMenu>()
+            .init_resource::<nw_core::ModsIndex>()
+            .init_resource::<LogoImage>()
+            .add_systems(Startup, (setup_menu_camera, load_logo))
+            .add_systems(Update, (toggle_pause, apply_vsync))
             .add_systems(
                 EguiPrimaryContextPass,
                 title_screen_ui.run_if(in_state(GameState::TitleScreen)),
@@ -116,15 +162,17 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 EguiPrimaryContextPass,
-                ingame_hud_ui.run_if(in_state(GameState::Singleplayer)),
+                (ingame_hud_ui, freeze_for_travel_menu, animation_menu_ui)
+                    .run_if(in_state(GameState::Singleplayer)),
             )
             .add_systems(
                 EguiPrimaryContextPass,
-                ingame_hud_ui.run_if(in_state(GameState::InGameMultiplayer)),
+                (ingame_hud_ui, animation_menu_ui)
+                    .run_if(in_state(GameState::InGameMultiplayer)),
             )
             .add_systems(
                 OnEnter(GameState::Singleplayer),
-                (lock_cursor, on_enter_singleplayer),
+                (lock_cursor, on_enter_singleplayer, load_story_on_enter),
             )
             .add_systems(
                 OnEnter(GameState::InGameMultiplayer),
@@ -132,9 +180,12 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 OnEnter(GameState::Paused),
-                (unlock_cursor, reset_pause_state),
+                (unlock_cursor, reset_pause_state, save_on_pause),
             )
-            .add_systems(OnEnter(GameState::TitleScreen), unlock_cursor)
+            .add_systems(
+                OnEnter(GameState::TitleScreen),
+                (unlock_cursor, reload_save_on_title),
+            )
             .add_systems(OnEnter(GameState::MultiplayerLobby), unlock_cursor)
             .add_systems(OnEnter(GameState::SettingsMenu), unlock_cursor);
     }
@@ -151,6 +202,54 @@ fn setup_menu_camera(mut commands: Commands) {
     ));
 }
 
+/// Holds the decoded logo image (project root `assets/logo.png`) so the
+/// title screen can display it.
+#[derive(Resource, Default)]
+pub struct LogoImage {
+    pub image: Option<ColorImage>,
+    pub texture: Option<TextureHandle>,
+}
+
+/// Loads and decodes the game logo once at startup.
+fn load_logo(mut logo: ResMut<LogoImage>) {
+    if logo.image.is_some() {
+        return;
+    }
+    let path = find_logo_path();
+    match std::fs::read(&path) {
+        Ok(bytes) => match image::load_from_memory(&bytes) {
+            Ok(img) => {
+                let rgba = img.to_rgba8();
+                let pixels: Vec<Color32> = rgba.pixels()
+                    .map(|p| Color32::from_rgba_premultiplied(p[0], p[1], p[2], p[3]))
+                    .collect();
+                logo.image = Some(ColorImage::new(
+                    [rgba.width() as usize, rgba.height() as usize],
+                    pixels,
+                ));
+            }
+            Err(e) => tracing::error!("Failed to decode {}: {e}", path.display()),
+        },
+        Err(e) => tracing::error!("Failed to read {}: {e}", path.display()),
+    }
+}
+
+/// Locates `assets/logo.png` relative to the working directory, falling back
+/// to the project root `logo.png`.
+fn find_logo_path() -> std::path::PathBuf {
+    let candidates = [
+        std::path::PathBuf::from("assets/logo.png"),
+        std::path::PathBuf::from("../assets/logo.png"),
+        std::path::PathBuf::from("logo.png"),
+        std::path::PathBuf::from("../logo.png"),
+    ];
+    candidates
+        .iter()
+        .find(|p| p.exists())
+        .cloned()
+        .unwrap_or_else(|| candidates[0].to_path_buf())
+}
+
 fn on_enter_singleplayer(mut nav: ResMut<MenuNavigation>) {
     nav.active_mode = ActiveGameMode::Singleplayer;
 }
@@ -161,6 +260,58 @@ fn on_enter_multiplayer(mut nav: ResMut<MenuNavigation>) {
 
 fn reset_pause_state(mut nav: ResMut<MenuNavigation>) {
     nav.confirm_quit_to_title = false;
+}
+
+// ============================================================================
+// Save / Load Wiring
+// ============================================================================
+
+/// On entering singleplayer, load any existing story save and apply it to the
+/// world state so the player resumes where they left off.
+fn load_story_on_enter(
+    mut save: ResMut<SaveFile>,
+    mut world_state: ResMut<WorldState>,
+    mut player_stats: ResMut<PlayerStats>,
+    mut rune_knowledge: ResMut<RuneKnowledge>,
+) {
+    if let Some(story) = SaveFile::load_story() {
+        save.story = Some(story.clone());
+        world_state.current_world = story.current_world;
+        *player_stats = PlayerStats::from(story.player_stats);
+        rune_knowledge.discovered_runes = story.rune_knowledge.into_iter().collect();
+        info!(
+            "Loaded story save — chapter {} completed: {:?}",
+            story.current_chapter, story.completed_chapters
+        );
+    }
+}
+
+/// On pause, persist the current world state and player stats to disk so the
+/// save survives a crash or an accidental quit.
+fn save_on_pause(
+    mut save: ResMut<SaveFile>,
+    world_state: Res<WorldState>,
+    player_stats: Res<PlayerStats>,
+    rune_knowledge: Res<RuneKnowledge>,
+) {
+    let story = StorySave {
+        current_chapter: world_state.current_world as u32,
+        completed_chapters: vec![],
+        current_world: world_state.current_world,
+        player_position: [0.0, 1.1, 8.0],
+        player_stats: PlayerStatsSave::from(player_stats.clone()),
+        rune_knowledge: rune_knowledge.discovered_runes.iter().cloned().collect(),
+        chapter_progress: ChapterProgress::default(),
+        playtime_seconds: 0.0,
+        last_checkpoint: None,
+    };
+    save.save_story(story);
+}
+
+/// When returning to the title screen, reload the full SaveFile so any
+/// settings changes made in the settings menu are reflected.
+fn reload_save_on_title(mut save: ResMut<SaveFile>) {
+    *save = SaveFile::load_or_default();
 }
 
 // ============================================================================
@@ -199,6 +350,7 @@ fn title_screen_ui(
     mut exit: MessageWriter<AppExit>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut logo: ResMut<LogoImage>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     apply_norse_style(context);
@@ -236,6 +388,34 @@ fn title_screen_ui(
                             let vertical_offset =
                                 ((viewport.height() - 520.0) * 0.42).clamp(16.0, 180.0);
                             ui.add_space(vertical_offset);
+
+                            // Game logo above the title text
+                            if let Some(img) = logo.image.as_ref() {
+                                // Create texture on first use
+                                if logo.texture.is_none() {
+                                    let tex = context.load_texture(
+                                        "game_logo",
+                                        img.clone(),
+                                        TextureOptions::default(),
+                                    );
+                                    logo.texture = Some(tex);
+                                }
+                                if let Some(tex) = logo.texture.as_ref() {
+                                    let max_w = menu_width * 0.92;
+                                    let max_h = (viewport.height() * 0.30).clamp(60.0, 220.0);
+                                    let scale = (max_w / tex.size()[0] as f32)
+                                        .min(max_h / tex.size()[1] as f32)
+                                        .min(1.0);
+                                    let size = Vec2::new(
+                                        tex.size()[0] as f32 * scale,
+                                        tex.size()[1] as f32 * scale,
+                                    );
+                                    ui.add(
+                                        egui::Image::new(egui::load::SizedTexture::new(tex.id(), size))
+                                    );
+                                    ui.add_space(10.0);
+                                }
+                            }
 
                             ui.label(
                                 RichText::new("MADE BY THE ENDER TEAM")
@@ -519,11 +699,6 @@ fn pause_menu_ui(
                                             .color(theme::TEXT_PRIMARY)
                                             .strong(),
                                     );
-                                    ui.label(
-                                        RichText::new("Any unsaved progress will be lost.")
-                                            .font(FontId::proportional(12.0))
-                                            .color(theme::TEXT_MUTED),
-                                    );
                                     ui.add_space(8.0);
                                     ui.horizontal(|ui| {
                                         let half = (menu_width - 34.0) * 0.5;
@@ -590,6 +765,7 @@ fn pause_menu_ui(
                             draw_rune_divider(ui, 230.0, theme::BORDER_SUBTLE);
                             ui.add_space(10.0);
 
+                            // Session Tips carousel
                             ui.label(
                                 RichText::new("SESSION TIP")
                                     .font(FontId::proportional(11.5))
@@ -605,6 +781,59 @@ fn pause_menu_ui(
                                 .font(FontId::proportional(12.5))
                                 .color(theme::TEXT_MUTED),
                             );
+
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new("TIP")
+                                    .font(FontId::proportional(11.5))
+                                    .color(theme::GOLD)
+                                    .strong(),
+                            );
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(
+                                    "Press F to open the Rune Panel and rotate through \
+                                     bound runes with Q/E.",
+                                )
+                                .font(FontId::proportional(12.5))
+                                .color(theme::TEXT_MUTED),
+                            );
+
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new("TIP")
+                                    .font(FontId::proportional(11.5))
+                                    .color(theme::GOLD)
+                                    .strong(),
+                            );
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(
+                                    "Commune with runestones and altars to discover \
+                                     ancient knowledge and restore your spirit.",
+                                )
+                                .font(FontId::proportional(12.5))
+                                .color(theme::TEXT_MUTED),
+                            );
+
+                            ui.add_space(14.0);
+                            draw_rune_divider(ui, 230.0, theme::BORDER_SUBTLE);
+                            ui.add_space(10.0);
+
+                            // Mjod SDK button in pause menu
+                            let btn = egui::Button::new(
+                                RichText::new("⚙ MJOD SDK")
+                                    .font(FontId::proportional(11.0))
+                                    .color(theme::TEXT_MUTED),
+                            )
+                            .fill(Color32::from_rgba_premultiplied(18, 24, 34, 180))
+                            .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
+                            .corner_radius(CornerRadius::same(4))
+                            .min_size(Vec2::new(230.0, 28.0));
+
+                            if ui.add(btn).clicked() {
+                                let _ = webbrowser::open("file://mods/index.html");
+                            }
                         });
                     }
                 });
@@ -755,6 +984,7 @@ fn settings_menu_ui(
                         if compact_action_button(ui, "settings_back", "Back", theme::GOLD, 140.0)
                             .clicked()
                         {
+                            settings.save();
                             match nav.settings_return_to {
                                 SettingsReturnTarget::TitleScreen => {
                                     next_state.set(GameState::TitleScreen);
@@ -963,6 +1193,26 @@ fn toggle_pause(
     }
 }
 
+/// Applies the VSync setting to the primary window whenever settings change.
+fn apply_vsync(
+    settings: Res<GameSettings>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    let mode = if settings.vsync {
+        PresentMode::AutoVsync
+    } else {
+        PresentMode::AutoNoVsync
+    };
+    for mut window in &mut windows {
+        if window.present_mode != mode {
+            window.present_mode = mode;
+        }
+    }
+}
+
 fn lock_cursor(mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursor_options {
         cursor.visible = false;
@@ -974,6 +1224,37 @@ fn unlock_cursor(mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindo
     for mut cursor in &mut cursor_options {
         cursor.visible = true;
         cursor.grab_mode = CursorGrabMode::None;
+    }
+}
+
+/// While the Traveler's Gate (Yggdrasil Pillar) menu is open the player must
+/// be immobile and the mouse must be visible so they can click the world
+/// buttons. Restores normal grab state when the menu closes.
+fn freeze_for_travel_menu(
+    interaction: Res<ActiveInteraction>,
+    mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>,
+    mut physics: ResMut<nw_renderer::PlayerPhysics>,
+) {
+    let menu_open = interaction
+        .active_dialogue
+        .as_ref()
+        .is_some_and(|d| d.kind == InteractableKind::YggdrasilPillar);
+
+    for mut cursor in &mut cursor_options {
+        if menu_open {
+            cursor.visible = true;
+            cursor.grab_mode = CursorGrabMode::None;
+        } else {
+            cursor.visible = false;
+            cursor.grab_mode = CursorGrabMode::Locked;
+        }
+    }
+
+    if menu_open {
+        // Immobilize the player while the menu is open
+        if let Err(e) = physics.freeze() {
+            error!("Could not freeze player during travel menu: {e}");
+        }
     }
 }
 
@@ -1461,9 +1742,21 @@ fn ingame_hud_ui(
     mut interaction: ResMut<ActiveInteraction>,
     mut _knowledge: ResMut<RuneKnowledge>,
     look: Res<CameraLook>,
+    mut world_state: ResMut<WorldState>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     let viewport = context.viewport_rect();
+
+    // Teleport Menu — opens when interacting with Yggdrasil Pillar
+    if interaction
+        .active_dialogue
+        .as_ref()
+        .is_some_and(|d| d.kind == InteractableKind::YggdrasilPillar)
+    {
+        let dialogue = interaction.active_dialogue.clone().unwrap();
+        teleport_menu_ui(context, viewport, &mut world_state, &mut interaction, &dialogue);
+        return Ok(());
+    }
 
     // 1. Dynamic Nordic Compass Bar at top center
     egui::Area::new(Id::new("ingame_compass_bar"))
@@ -1848,3 +2141,251 @@ fn ingame_hud_ui(
 
     Ok(())
 }
+
+// ============================================================================
+// Teleport Menu — Traveler's Gate
+// ============================================================================
+
+fn teleport_menu_ui(
+    context: &egui::Context,
+    viewport: Rect,
+    world_state: &mut WorldState,
+    interaction: &mut ActiveInteraction,
+    dialogue: &nw_core::RuneDialogue,
+) {
+    // Scrim overlay
+    let painter = context.layer_painter(LayerId::new(Order::Middle, Id::new("teleport_scrim")));
+    painter.rect_filled(viewport, 0.0, theme::SCRIM);
+
+    egui::Area::new(Id::new("travelers_gate"))
+        .fixed_pos(Pos2::new(
+            viewport.center().x - 240.0,
+            (viewport.center().y - 240.0).max(20.0),
+        ))
+        .order(Order::Foreground)
+        .show(context, |ui| {
+            egui::Frame::new()
+                .fill(theme::CARD_BG)
+                .stroke(Stroke::new(1.5, theme::FROST))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(28, 22))
+                .show(ui, |ui| {
+                    ui.set_width(480.0);
+
+                    // Title header
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(dialogue.rune_symbol)
+                                .font(FontId::proportional(26.0))
+                                .color(theme::FROST),
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(dialogue.title)
+                                    .font(FontId::proportional(18.0))
+                                    .color(theme::TEXT_PRIMARY)
+                                    .strong(),
+                            );
+                            ui.label(
+                                RichText::new("Select a Realm to Travel To")
+                                    .font(FontId::proportional(12.0))
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        });
+                    });
+
+                    ui.separator();
+                    ui.add_space(8.0);
+
+                    // 3x3 World grid
+                    let current = world_state.current_world;
+                    let worlds = [
+                        NineWorld::Midgard,
+                        NineWorld::Asgard,
+                        NineWorld::Vanaheim,
+                        NineWorld::Alfheim,
+                        NineWorld::Jotunheim,
+                        NineWorld::Nidavellir,
+                        NineWorld::Muspellheim,
+                        NineWorld::Niflheim,
+                        NineWorld::Helheim,
+                    ];
+
+                    ui.columns(3, |cols| {
+                        for (i, world) in worlds.iter().enumerate() {
+                            let col = &mut cols[i % 3];
+                            let is_current = *world == current;
+
+                            let fill = if is_current {
+                                Color32::from_rgba_premultiplied(122, 164, 212, 40)
+                            } else {
+                                Color32::from_rgba_premultiplied(25, 35, 50, 150)
+                            };
+
+                            let stroke = if is_current {
+                                Stroke::new(1.5, theme::FROST)
+                            } else {
+                                Stroke::new(0.8, theme::BORDER_SUBTLE)
+                            };
+
+                            egui::Frame::new()
+                                .fill(fill)
+                                .stroke(stroke)
+                                .corner_radius(CornerRadius::same(6))
+                                .inner_margin(Margin::symmetric(10, 8))
+                                .show(col, |ui| {
+                                    let btn = egui::Button::new(
+                                        RichText::new(world.name())
+                                            .font(FontId::proportional(13.0))
+                                            .color(if is_current {
+                                                theme::FROST
+                                            } else {
+                                                theme::TEXT_PRIMARY
+                                            })
+                                            .strong(),
+                                    )
+                                    .min_size(Vec2::new(130.0, 28.0));
+
+                                    let resp = ui.add(btn);
+                                    if resp.clicked() && !is_current {
+                                        world_state.travel_request = Some(*world);
+                                        interaction.active_dialogue = None;
+                                    }
+
+                                    ui.label(
+                                        RichText::new(world.description())
+                                            .font(FontId::proportional(9.5))
+                                            .color(theme::TEXT_DIM),
+                                    );
+
+                                    if is_current {
+                                        ui.label(
+                                            RichText::new("(Current)")
+                                                .font(FontId::monospace(9.0))
+                                                .color(theme::GOLD),
+                                        );
+                                    }
+                                });
+                        }
+                    });
+
+                    ui.add_space(12.0);
+
+                    // Close button
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("[ Esc ] Close the Gate")
+                                    .font(FontId::proportional(12.0))
+                                    .color(theme::TEXT_MUTED),
+                            )
+                            .min_size(Vec2::new(200.0, 28.0)),
+                        )
+                        .clicked()
+                    {
+                        world_state.travel_request = None;
+                        interaction.active_dialogue = None;
+                    }
+                });
+        });
+}
+
+// ============================================================================
+// Animation Drop-In Menu
+// ============================================================================
+
+fn animation_menu_ui(
+    mut contexts: EguiContexts,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut anim_menu: ResMut<AnimationMenu>,
+) -> Result {
+    let context = contexts.ctx_mut()?;
+    let viewport = context.viewport_rect();
+
+    // Toggle with Tab key (when not in text input)
+    if keys.just_pressed(KeyCode::Tab) && context.memory(|m| m.focused().is_none()) {
+        anim_menu.open = !anim_menu.open;
+    }
+
+    if !anim_menu.open {
+        return Ok(());
+    }
+
+    // Small drop-in panel in top-right
+    egui::Area::new(Id::new("animation_menu"))
+        .fixed_pos(Pos2::new(viewport.width() - 220.0, 60.0))
+        .order(Order::Foreground)
+        .show(context, |ui| {
+            egui::Frame::new()
+                .fill(theme::PANEL_BG)
+                .stroke(Stroke::new(1.0, theme::FROST))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.set_width(200.0);
+                    
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("ANIMATION")
+                                .font(FontId::proportional(11.0))
+                                .color(theme::GOLD)
+                                .strong(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new("×")
+                                        .frame(false)
+                                        .fill(Color32::TRANSPARENT)
+                                        .min_size(Vec2::new(20.0, 20.0)),
+                                )
+                                .clicked()
+                            {
+                                anim_menu.open = false;
+                            }
+                        });
+                    });
+
+                    ui.add_space(6.0);
+                    draw_rune_divider(ui, 176.0, theme::BORDER_SUBTLE);
+                    ui.add_space(8.0);
+
+                    // Pose selection buttons
+                    for pose in [AvatarPose::Idle, AvatarPose::Walk, AvatarPose::Sprint, AvatarPose::Jump] {
+                        let selected = anim_menu.selected == pose;
+                        let btn = egui::Button::new(
+                            RichText::new(format!("{}  {}", pose.icon(), pose.label()))
+                                .font(FontId::proportional(12.0))
+                                .color(if selected { theme::FROST } else { theme::TEXT_PRIMARY }),
+                        )
+                        .min_size(Vec2::new(176.0, 28.0))
+                        .fill(if selected {
+                            Color32::from_rgba_premultiplied(122, 164, 212, 40)
+                        } else {
+                            Color32::TRANSPARENT
+                        })
+                        .stroke(if selected {
+                            Stroke::new(1.0, theme::FROST)
+                        } else {
+                            Stroke::new(0.5, theme::BORDER_SUBTLE)
+                        });
+
+                        if ui.add(btn).clicked() {
+                            anim_menu.selected = pose;
+                        }
+                        ui.add_space(4.0);
+                    }
+
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new("Press Tab to toggle")
+                            .font(FontId::proportional(9.5))
+                            .color(theme::TEXT_DIM),
+                    );
+                });
+        });
+
+    Ok(())
+}
+
+

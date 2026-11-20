@@ -10,6 +10,15 @@ nw-audio = { path = "../../crates/nw-audio" }
 nw-assets = { path = "../../crates/nw-assets" }
 nw-world = { path = "../../crates/nw-world" }
 nw-gameplay = { path = "../../crates/nw-gameplay" }
+nw-physics = { path = "../../crates/nw-physics" }
 nw-ui = { path = "../../crates/nw-ui" }
 bevy.workspace = true
+image = { workspace = true }
+tracing = { workspace = true }
+ureq = { workspace = true }
+webbrowser = "0.8"
 bevy_egui = { version = "0.43.1", default-features = false, features = ["default_fonts", "render"] }
+
+[build-dependencies]
+winres = "0.1"
+image = { workspace = true }

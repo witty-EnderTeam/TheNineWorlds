@@ -161,10 +161,77 @@ Endscreen Ledger (Fallen / Loki Ascendant):
 Cause of Fall: How your avatar met their ørlǫg (slain in the storm, frozen in Fimbulvetr, betrayed in a shattered stronghold, or consumed as pawn of the Unbinding).
 Chronicle of Loki’s Victory: Exact simulation breakdown of which seals failed, which factions collapsed, and how Loki reshaped—or extinguished—the Nine Worlds.
 Fallen World State: The silent ruins of your settlement, the fate of your home realm (Midgard drowned/frozen, Álfheimr dimmed, Niðavellir sealed in magma and ice), and the epitaph carved by whatever spirits remain.
-10. Canon Policy & Living Development Roadmap
-Strict Source Tracking: Every mechanic, location, and NPC added during development must be tagged by source tier:
-Eddic / Skaldic Canon (Primary mythological truth)
-Historical / Archaeological Canon (Primary Midgard reality)
-TNW Synthesis (Consistent bridges uniting myth and history—e.g., Sólargrímur sun-wards, liminal travel rules)
-Speculative / Open (Not yet canonized)
-No Silent Contradictions: New quests, multiplayer events, or regions must reconcile with the 1-year calendar, Bifröst restrictions, and the Unwritten Vessel principle before entering canon
+164: 10. Canon Policy & Living Development Roadmap
+165: Strict Source Tracking: Every mechanic, location, and NPC added during development must be tagged by source tier:
+166: Eddic / Skaldic Canon (Primary mythological truth)
+167: Historical / Archaeological Canon (Primary Midgard reality)
+168: TNW Synthesis (Consistent bridges uniting myth and history—e.g., Sólargrímur sun-wards, liminal travel rules)
+169: Speculative / Open (Not yet canonized)
+170: No Silent Contradictions: New quests, multiplayer events, or regions must reconcile with the 1-year calendar, Bifröst restrictions, and the Unwritten Vessel principle before entering canon
+
+---
+
+## Appendix A: Canonical Norse Mythology (Eddic & Historical Sources)
+
+### Primary Literary Sources
+- **Poetic Edda** (13th-century collection of older oral poems) – includes *Völuspá*, *Grímnismál*, *Hávamál*, etc.
+- **Prose Edda** by Snorri Sturluson (c. 1220) – *Gylfaginning*, *Skáldskaparmál*, *Háttatal*
+- **Íslendingasögur** (Icelandic sagas) – provide historical context and folklore
+- **Skaldic poetry** – contemporaneous court verses preserving mythic names and kennings
+
+### Cosmogony & World Tree
+- **Ginnungagap** – the yawning void flanked by **Niflheimr** (ice) and **Múspellsheimr** (fire)
+- **Ymir** – primordial giant whose body forms the cosmos (earth, oceans, mountains, sky)
+- **Yggdrasil** – an ash tree whose branches and three roots connect the realms; its roots reach **Urðarbrunnr** (Well of Fate), **Mímisbrunnr** (Mimir’s well), and **Hvergelmir** (the source of many rivers)
+- Creatures of Yggdrasil: eagle (unnamed), squirrel **Ratatoskr**, stag herd **Dáinn, Dvalinn, Duneyrr, Duraþrór**, and dragon **Níðhöggr** gnawing the roots
+
+### The Nine Worlds (Níu Heimar)
+Scholars agree on the following realms, though the original texts never list them explicitly:
+| World | Inhabitants/Notes |
+|---|---|
+| **Ásgarðr** | Home of the Æsir gods; contains Valhöll, Gladsheim, Iðavöllr |
+| **Vanaheimr** | Land of the Vanir fertility gods (Njörðr, Freyr, Freyja) |
+| **Álfheimr** (Ljósálfaheimr) | Realm of the Light Elves, gifted to Freyr |
+| **Miðgarðr** | Middle world of humans; formed from Ymir’s eyebrows, encircled by Jörmungandr |
+| **Jötunheimr** (Útgarðr) | Home of the Jötnar (giants), many of whom are kin to the gods |
+| **Múspellsheimr** | Fiery realm of the fire-giant Surtr |
+| **Niflheimr** | Primordial ice realm; contains **Hel** (realm of the dead) |
+| **Svartálfaheimr / Niðavellir** | Subterranean realm of Dwarves (dark elves) |
+| **Helheim** (often counted with Niflheim) | Ruled by the goddess Hel; destination for those who die of age, sickness or unhonoured death |
+
+> *Note:* Some medieval lists replace **Helheim** with **Niðavellir** or treat them as a single realm; the precise enumeration remains scholarly debate.
+
+### Major Divine Figures
+- **Æsir**: Óðinn, Þórr, Baldr, Týr, Höðr, Heimdallr, Bragi, etc.
+- **Vanir**: Njörðr, Freyr, Freyja, and later hosts such as Skaði
+- **Other Deities**: **Loki** (Jötunn-origin trickster), **Sif**, **Idunn**, **Ullr**, **Forseti**, **Heimdallr** (guardian of Bifröst)
+
+### Prominent Mythic Beings & Creatures
+- **Jötnar (Giants)** – e.g., **Skadi**, **Thrym**, **Surt**, **Mímir** (wise giant)
+- **Dwarves (Dvergar / Svartálfar)** – progenitors **Mótsognir**, **Durinn**; famed smiths of the gods
+- **Elves** – **Ljósálfar** (light elves) and **Dökkálfar** (dark elves)
+- **Wolves** – **Fenrir** (bound by Gleipnir), **Sköll** (chases sun), **Hati** (chases moon)
+- **Serpent** – **Jörmungandr** (Midgard Serpent)
+- **Dragon** – **Níðhöggr** (gnaws Yggdrasil’s roots)
+- **Valkyries** – maidens who choose slain warriors for **Valhöll**
+- **Norns** – **Urðr**, **Verðandi**, **Skuld**; weave fate at **Urðarbrunnr**
+- **Landvættir** – guardian spirits of specific locales (forests, stones)
+- **Fylgjur** – personal spirit-companions, often animal-shaped
+- **Draugr** – undead mound-dwelling revenants found in the sagas
+
+### Afterlife Realms
+- **Valhöll** – hall of the slain chosen by Valkyries; warriors fight daily for Ragnarök
+- **Fólkvangr** – Freyja’s field where she receives half of those who die in battle
+- **Hel** – cold, misty underworld for those who die of old age, illness, or without honour
+
+### Magic & Esoterica
+- **Runes** – 24-letter Elder Futhark; used for binding, protection, divination
+- **Seiðr** – shamanic sorcery taught by Freyja; primarily practiced by women, but Óðinn also uses it
+- **Galdr** – chant-based incantations for healing, protection, or influencing the environment
+- **Gleipnir** – magical ribbon that bound Fenrir
+
+### Sources & References
+- **Prose Edda (Gylfaginning)**: Snorri Sturluson (Internet Sacred Text Archive / VSNR)
+- **Poetic Edda (Völuspá, Grímnismál)**: Codex Regius (Henry Adams Bellows translation, 1923)
+- **Landnámabók & Sagas**: Íslendingasögur (Landvættir, draugar, fylgjur)
+- **Scholarship**: Rudolf Simek (*Dictionary of Northern Mythology*), John Lindow (*Norse Mythology*), Hilda Ellis Davidson (*The Road to Hel*)
