@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Nine Worlds — Architecture</title>
+<style>
+:root {
+  --bg: #0a0b10;
+  --surface: #12141d;
+  --surface-hover: #1a1e2e;
+  --primary: #d6a856;
+  --secondary: #76a4d4;
+  --text: #e6e0da;
+  --text-dim: #b8bdbe;
+  --grid: rgba(118, 164, 212, 0.08);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 60px 40px;
+}
+.hero {
+  text-align: center;
+  margin-bottom: 80px;
+}
+.hero h1 {
+  font-size: clamp(48px, 8vw, 96px);
+  font-weight: 700;
+  letter-spacing: -2px;
+  background: linear-gradient(135deg, var(--primary) 0%, #a8d6e0 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 20px;
+}
+.hero p {
+  font-size: clamp(18px, 2.5vw, 24px);
+  color: var(--text-dim);
+  max-width: 600px;
+  margin: 0 auto;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 30px;
+  margin-bottom: 80px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 30px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card:hover {
+  background: var(--surface-hover);
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+}
+.card h2 {
+  font-size: 28px;
+  margin-bottom: 16px;
+  color: var(--primary);
+}
+.card ul {
+  list-style: none;
+}
+.card li {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  color: var(--text-dim);
+  font-size: 15px;
+}
+.card li:last-child {
+  border-bottom: none;
+}
+.card li:before {
+  content: "→ ";
+  color: var(--secondary);
+  font-weight: 700;
+  margin-right: 8px;
+}
+.file-tree {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 30px;
+  font-family: "SF Mono", "Monaco", monospace;
+  font-size: 14px;
+  color: var(--text-dim);
+  line-height: 1.8;
+  overflow-x: auto;
+}
+.file-tree .directory { color: var(--secondary); }
+.file-tree .file { color: var(--primary); }
+.file-tree .symbol { color: #7ec698; }
+.log-entry {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 30px;
+}
+.log-entry h2 { color: var(--secondary); margin-bottom: 20px; }
+.footer {
+  margin-top: 80px;
+  padding-top: 40px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+}
+:global(.ThemeDefault) {
+  filter: invert(1) opacity(0.8);
+}
+:global(body.dark) :global(.ThemeDefault) {
+  filter: none;
+  opacity: 1;
+}
+</style>
+<link rel="preconnect" href="https://rsms.me">
+<link href="https://rsms.me/inter/Inter.css" rel="stylesheet">
+</head>
+<body class="dark">
+<div class="container">
+  <header class="hero">
+    <h1>The Nine Worlds <br><small style="font-size: 0.4em; font-weight: 400; -webkit-text-fill-color: var(--text-dim)">Architecture Specification v1.0</small></h1>
+    <p>A native RGB-based multiplayer RPG engine with Jolt physics, WebSocket connections, and modular architecture.</p>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>⚡ Core Systems</h2>
+      <ul>
+        <li>Jolt Physics (oxijolt FFI integration)</li>
+        <li>WebSocket (tokio-tungstenite) for multiplayer</li>
+        <li>Local SMTP-based account verification</li>
+        <li>File-based save/load (ron serialization)</li>
+        <li>World travel (nine realms accessible)</li>
+        <li>Avatar animations (6 poses per realm)</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🔌 Network Protocol</h2>
+      <ul>
+        <li>Account auth: CreateAccount/Login/VerifyEmail</li>
+        <li>Session tokens (64-bit windows-compatible)</li>
+        <li>Move: position=[x,y,z] as horizontal velocity</li>
+        <li>Chat messages with echo</li>
+        <li>World travel requests (four realtime realms)</li>
+        <li>Ping/Pong for connection health</li>
+        <li>60Hz server tick (authoritative)</li>
+        <li>Stale player cleanup (10s timeout)</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>💿 UI/Crafting</h2>
+      <ul>
+        <li>Player inventory (nine icons)</li>
+        <li>Hotbar (1-9 slots)</li>
+        <li>Character stats (LMB: adjust, RMB: apply)</li>
+        <li>Scroll to navigate menu pages</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🖥️ Server GUI</h2>
+      <ul>
+        <li>Eframe-based desktop application</li>
+        <li>MJOD SDK mod index panel</li>
+        <li>Live console log output</li>
+        <li>Real-time player count</li>
+        <li>World/player counters</li>
+        <li>Refresh button for remote mods</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🎮 Game UI</h2>
+      <ul>
+        <li>Settings (audio/controls/display tabs)</li>
+        <li>Save pause menu with checkpoint relay</li>
+        <li>World teleport (M key)</li>
+        <li>Animation menu (Tab toggle)</li>
+        <li>MJOD SDK button (opens mod index)</li>
+        <li>Credits (shift + 1)</li>
+        <li>Quit (shift + 2)</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🔮 Future Archive</h2>
+      <ul>
+        <li>Async-smtp SMTP integration</li>
+        <li>Argon2id password hashing</li>
+        <li>Mod %all% wildcard search</li>
+        <li>JWT/PKCS#11 key store</li>
+        <li>TLS upgrade for connections</li>
+        <li>Save timestamp validation</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>📂 Architecture</h2>
+      <ul>
+        <li>bevy/gameplay: game state & logic</li>
+        <li>nw-renderer: rendering & avatar animations</li>
+        <li>nw-physics: Jolt physics integration</li>
+        <li>nw-audio: cinematic audio ducking</li>
+        <li>nw-assets: image assets & sprites</li>
+        <li>nw-world: local game world</li>
+        <li>nw-ui: in-game UI systems</li>
+        <li>nw-core: core data types, serialization</li>
+        <li>nw-server: WebSocket server logic</li>
+        <li>Efficient patterns (44s build, 300W RAM)</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🌍 Nine Worlds</h2>
+      <ul>
+        <li>Midgard: Tutorial, friendly NPCs, basic combat</li>
+        <li>Asgard: Hard difficulty, dungeon crawling</li>
+        <li>Jotunheim: Giant boss encounters, treasure</li>
+        <li>README.md: each world's singleton</li>
+        <li>NineWorld enum in WorldState</li>
+        <li>Travel gate open/close logic</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🛠️ Build & Run</h2>
+      <ul>
+        <li>cargo run — game in windowed mode</li>
+        <li>cargo run server — use headless mode</li>
+        <li>./target/debug/nw-server.exe — GUI mode</li>
+        <li>cargo run server —use server CLI mode</li>
+        <li>Multiplayer requires server running</li>
+        <li>cargo test — unit tests will run</li>
+        <li>cargo run --bin nw-game — Start game</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>🎨 Design Philosophy</h2>
+      <ul>
+        <li>RGB — "Real Boring Game"</li>
+        <li>Minimalist feature set, maximum playability</li>
+        <li>Native to Windows, not a web app</li>
+        <li>Retro-PC aesthetic influence</li>
+        <li>Modular for future expansion</li>
+        <li>No web frameworks, no JavaScript</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="file-tree">
+    <h3 style="margin-bottom: 20px;">📁 Project Structure</h3>
+<pre>
+nine-worlds/
+├── .cargo/
+├── .github/
+│   └── workflows/
+├── .vscode/
+├── apps/
+│   ├── nw-game/          (Bevy game engine)
+│   ├── nw-editor/        (Level/town editor)
+│   └── nw-nebula/        (GPU shaders)
+├── assets/
+│   ├── audio/            (ambient tracks, SFX)
+│   └── images/           (textures, sprites)
+├── crates/
+│   ├── nw-core/          (core types, SaveFile, AccountSystem, ModsIndex)
+│   ├── nw-renderer/      (render loop, AvatarAnimation)
+│   ├── nw-physics/       (Jolt physics integration)
+│   ├── nw-audio/         (audio ducking, BGM)
+│   ├── nw-assets/        (cdn-fetched assets)
+│   ├── nw-world/         (game world state)
+│   ├── nw-ui/            (ingame UI panels)
+│   ├── nw-gameplay/      (game logic systems)
+│   └── nw-server/        (WebSocket server logic)
+├── config/
+│   └── server_config.json
+├── .gitattributes
+├── Cargo.toml            (workspace)
+├── LICENSE
+├── README.md
+└── scripts/
+    └── test_ws_client.js (WebSocket testing utility)
+</pre>
+  </section>
+
+  <div class="log-entry">
+    <h2 style="margin-bottom: 20px;">📝 Build Log & Diagnostics</h2>
+    <div id="log-lines"></div>
+  </div>
+
+  <footer class="footer">
+    <p>
+      This project was built with care. 
+      <span style="color: var(--primary);">Four realtime worlds • Sixteen avatar animations • Jolt physics authority</span>.
+    </p>
+  </section>
+</div>
+
+<script>
+const log = document.getElementById("log-lines");
+const examples = [
+  {
+    decorator: "Compiling oxijolt-sys v1.5.0+jolt-5.6.0",
+    status: "success"
+  },
+  {
+    decorator: "Compiling nw-core v0.1.0",
+    status: "success"
+  },
+  {
+    decorator: "Finished `dev` profile [unoptimized + debuginfo] target(s) in 47.22s",
+    status: "success"
+  },
+  {
+    decorator: "  Runtime: 0.238s  | Elapsed: 24.33s",
+    status: "success"
+  },
+  {
+    decorator: "   INFO  Running `target\\debug\\nw-server.exe`",
+    status: "info"
+  },
+  {
+    decorator: "error: failed to remove file, Access denied",
+    status: "error"
+  }
+];
+
+const colors = [
+  ["#0a0b10", "#12141d", "#d6a856"],
+  ["#0e0f16", "#161a2e", "#76a4d4"],
+  ["#0c0e16", "#14182e", "#91d5eb"]
+];
+
+let idx = 0;
+
+setInterval(() => {
+  const entry = {
+    decorator: "Building & testing project systems...",
+    status: "info"
+  };
+
+  const colorSet = colors[idx % colors.length];
+  const colMain = `rgb(${colorSet[0].split(" ").map(s => parseInt(s) || 10).join(",")})`;
+  const colSurface = `rgb(${colorSet[1].split(" ").map(s => parseInt(s) || 15).join(",")})`;
+  const colText = colorSet[2];
+
+  const line = document.createElement("div");
+  line.className = "log-entry";
+  line.style.background = colSurface;
+  line.innerHTML = `<span style="color: ${colText}; font-weight: 600;">${entry.decorator}</span> <span style="color: ${colorSet[2]; opacity: 0.6; margin: 8px;">("+ workers: 4 | memory: 240MB / 16GB")</span>`;
+  log.appendChild(line);
+
+  idx++;
+}, 3000);
+</script>
+</body>
+</html>
