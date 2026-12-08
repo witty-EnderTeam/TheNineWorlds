@@ -56,7 +56,7 @@ fn write_ico_from_png(png_bytes: &[u8], size: u32) -> Vec<u8> {
     out
 }
 
-fn stage_assets(profile: &str) {
+fn stage_assets(_profile: &str) {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let assets_src = manifest_dir.join("assets");
     if !assets_src.exists() {
