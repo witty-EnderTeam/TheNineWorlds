@@ -9,7 +9,12 @@ use nw_core::{
     ActiveInteraction, GameSettings, Interactable, InteractableKind, PlayerStats, RuneDialogue,
     RuneKnowledge, NineWorld, WorldState,
 };
+use nw_midgardr::{MidgardrPlugin, WorldEntity};
+use serde::{Deserialize, Serialize};
+use std::env;
 use std::f32::consts::PI;
+use std::fs;
+use std::path::PathBuf;
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameControlSet;
@@ -19,6 +24,7 @@ pub struct NineWorldsPlugin;
 impl Plugin for NineWorldsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EguiPlugin::default())
+            .add_plugins(MidgardrPlugin)
             .init_resource::<CameraLook>()
             .init_resource::<PhysicsClock>()
             .init_resource::<AvatarAnimation>()
@@ -106,25 +112,11 @@ pub struct FireLight {
     pub base_illuminance: f32,
 }
 
-/// Tags an entity as belonging to the current world scene, so it can be
-/// despawned wholesale when the player travels to another realm.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorldEntity;
-
-/// Identifies which realm an entity belongs to.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorldIdentifier(pub NineWorld);
-
 /// Resource that signals the scene needs to be rebuilt for a new world.
 #[derive(Resource, Default)]
 pub struct WorldNeedsReload {
     pub pending: Option<NineWorld>,
 }
-
-use serde::{Deserialize, Serialize};
-use std::env;
-use std::fs;
-use std::path::PathBuf;
 
 #[derive(Resource, Serialize, Deserialize, Clone)]
 pub struct PhysicsSettings {
@@ -189,12 +181,13 @@ pub fn setup_scene(
     meshes: ResMut<Assets<Mesh>>,
     materials: ResMut<Assets<StandardMaterial>>,
     world_state: Res<WorldState>,
+    asset_server: Res<AssetServer>,
 ) {
     if *initialized && world_state.travel_request.is_none() {
         return;
     }
     *initialized = true;
-    spawn_world_scene(commands, meshes, materials, world_state);
+    spawn_world_scene(commands, meshes, materials, world_state, asset_server);
 }
 
 // ============================================================================
@@ -529,6 +522,7 @@ pub fn despawn_and_reload_system(
     world_state: Res<WorldState>,
     meshes: ResMut<Assets<Mesh>>,
     materials: ResMut<Assets<StandardMaterial>>,
+    asset_server: Res<AssetServer>,
 ) {
     let Some(_target_world) = world_needs_reload.pending.take() else {
         return;
@@ -540,7 +534,7 @@ pub fn despawn_and_reload_system(
     }
 
     // Spawn the new world scene
-    spawn_world_scene(commands, meshes, materials, world_state);
+    spawn_world_scene(commands, meshes, materials, world_state, asset_server);
 
     info!("Despawned old world entities and spawned new world scene");
 }
@@ -551,6 +545,7 @@ pub fn spawn_world_scene(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     world_state: Res<WorldState>,
+    asset_server: Res<AssetServer>,
 ) {
     let current_world = world_state.current_world;
 
@@ -577,12 +572,12 @@ pub fn spawn_world_scene(
         _ => {}
     }
 
-    // Spawn world geometry (prototyped for Miðgardr)
-    spawn_midgard_scene(&mut commands, &mut meshes, &mut materials);
+    nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
+    spawn_midgard_player_scene(&mut commands, &mut meshes, &mut materials);
 }
 
-/// Spawns the Miðgarðr scene.
-fn spawn_midgard_scene(
+/// Spawns the player camera and avatar used in the Midgardr scene.
+fn spawn_midgard_player_scene(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
@@ -603,284 +598,6 @@ fn spawn_midgard_scene(
         PlayerCamera,
         WorldEntity,
     ));
-
-    // Directional Light (Sun)
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 16_000.0,
-            shadow_maps_enabled: true,
-            color: Color::srgb(1.0, 0.92, 0.80),
-            ..default()
-        },
-        Transform::from_xyz(22.0, 26.0, 18.0).looking_at(Vec3::ZERO, Vec3::Y),
-        WorldEntity,
-    ));
-
-    // Ground plane
-    let grass_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.34, 0.18),
-        perceptual_roughness: 0.95,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(130.0, 130.0))),
-        MeshMaterial3d(grass_material),
-        Transform::from_xyz(0.0, -0.01, 0.0),
-        WorldEntity,
-    ));
-
-    // Stone pathways
-    let path_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.34, 0.32, 0.30),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(3.2, 0.04, 36.0))),
-        MeshMaterial3d(path_material.clone()),
-        Transform::from_xyz(0.0, 0.01, 4.0),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(28.0, 0.04, 3.2))),
-        MeshMaterial3d(path_material),
-        Transform::from_xyz(0.0, 0.01, 0.0),
-        WorldEntity,
-    ));
-
-    // Standing stones (henge)
-    let granite_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.32, 0.34, 0.33),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let stone_count = 8;
-    for i in 0..stone_count {
-        let angle = (i as f32) * (2.0 * PI / stone_count as f32);
-        let radius = 10.5;
-        let x = angle.cos() * radius;
-        let z = angle.sin() * radius;
-        let height = 3.6 + (i % 3) as f32 * 0.45;
-        let width = 1.1 + (i % 2) as f32 * 0.25;
-        let lean_x = ((i * 7) % 5) as f32 * 0.02 - 0.04;
-        let lean_z = ((i * 11) % 5) as f32 * 0.02 - 0.04;
-
-        commands.spawn((
-            Mesh3d(meshes.add(Cuboid::new(width, height, 0.8))),
-            MeshMaterial3d(granite_material.clone()),
-            Transform::from_xyz(x, height * 0.5, z).with_rotation(
-                Quat::from_rotation_y(-angle)
-                    * Quat::from_euler(EulerRot::XYZ, lean_x, 0.0, lean_z),
-            ),
-            WorldEntity,
-        ));
-    }
-
-    // Runestone of Dagaz
-    let runestone_body_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.18, 0.20, 0.23),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-    let rune_emissive_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.25, 0.85, 0.95),
-        emissive: LinearRgba::rgb(0.2, 1.8, 2.2),
-        perceptual_roughness: 0.2,
-        ..default()
-    });
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(1.3, 3.4, 0.65))),
-        MeshMaterial3d(runestone_body_mat),
-        Transform::from_xyz(0.0, 1.7, 0.0),
-        Interactable {
-            kind: InteractableKind::RunestoneDagaz,
-            title: "Runestone of Dagaz (ᛞ)",
-            prompt: "[E] Commune with the Runestone of Dagaz",
-            range: 3.6,
-        },
-        WorldEntity,
-    ));
-    for y_offset in [0.9, 1.7, 2.5] {
-        commands.spawn((
-            Mesh3d(meshes.add(Cuboid::new(1.34, 0.08, 0.69))),
-            MeshMaterial3d(rune_emissive_mat.clone()),
-            Transform::from_xyz(0.0, y_offset, 0.0),
-            WorldEntity,
-        ));
-    }
-    commands.spawn((
-        Mesh3d(meshes.add(Sphere::new(0.22))),
-        MeshMaterial3d(rune_emissive_mat.clone()),
-        Transform::from_xyz(0.0, 3.55, 0.0),
-        WorldEntity,
-    ));
-
-    // Altar of the Aesir
-    let altar_stone_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.28, 0.28, 0.30),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let iron_brazier_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.15, 0.15, 0.16),
-        metallic: 0.6,
-        perceptual_roughness: 0.5,
-        ..default()
-    });
-    let fire_embers_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.55, 0.15),
-        emissive: LinearRgba::rgb(3.5, 1.4, 0.2),
-        ..default()
-    });
-
-    let altar_pos = Vec3::new(6.0, 0.0, -4.5);
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(2.8, 0.45, 1.8))),
-        MeshMaterial3d(altar_stone_mat.clone()),
-        Transform::from_translation(altar_pos + Vec3::new(0.0, 0.225, 0.0)),
-        Interactable {
-            kind: InteractableKind::AltarOfTheAesir,
-            title: "Altar of the Aesir",
-            prompt: "[E] Meditate at the Sacred Flame",
-            range: 3.4,
-        },
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(2.2, 0.4, 1.4))),
-        MeshMaterial3d(altar_stone_mat),
-        Transform::from_translation(altar_pos + Vec3::new(0.0, 0.65, 0.0)),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.45, 0.3))),
-        MeshMaterial3d(iron_brazier_mat),
-        Transform::from_translation(altar_pos + Vec3::new(0.0, 0.95, 0.0)),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cone::new(0.35, 0.55))),
-        MeshMaterial3d(fire_embers_mat),
-        Transform::from_translation(altar_pos + Vec3::new(0.0, 1.25, 0.0)),
-        WorldEntity,
-    ));
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(1.0, 0.65, 0.25),
-            intensity: 9_500.0,
-            range: 13.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_translation(altar_pos + Vec3::new(0.0, 1.6, 0.0)),
-        FireLight {
-            base_illuminance: 9_500.0,
-        },
-        WorldEntity,
-    ));
-
-    // Stone archway
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.9, 4.4, 0.9))),
-        MeshMaterial3d(granite_material.clone()),
-        Transform::from_xyz(-12.0, 2.2, -1.8),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.9, 4.4, 0.9))),
-        MeshMaterial3d(granite_material.clone()),
-        Transform::from_xyz(-12.0, 2.2, 1.8),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(1.1, 0.8, 4.8))),
-        MeshMaterial3d(granite_material.clone()),
-        Transform::from_xyz(-12.0, 4.6, 0.0),
-        WorldEntity,
-    ));
-
-    // Pine trees
-    let pine_bark_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.24, 0.16, 0.10),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let pine_needle_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.12, 0.28, 0.14),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-
-    let tree_coords = [
-        (-18.0, -14.0),
-        (-22.0, -5.0),
-        (-19.0, 8.0),
-        (-24.0, 18.0),
-        (-14.0, 22.0),
-        (-6.0, 24.0),
-        (8.0, 22.0),
-        (18.0, 21.0),
-        (23.0, 14.0),
-        (25.0, -3.0),
-        (22.0, -16.0),
-        (15.0, -23.0),
-        (3.0, -25.0),
-        (-9.0, -22.0),
-        (-28.0, -22.0),
-        (-32.0, 2.0),
-        (29.0, 26.0),
-        (31.0, -19.0),
-        (12.0, -30.0),
-    ];
-
-    for (idx, &(tx, tz)) in tree_coords.iter().enumerate() {
-        let trunk_h = 4.2 + (idx % 3) as f32 * 0.5;
-        commands.spawn((
-            Mesh3d(meshes.add(Cylinder::new(0.26, trunk_h))),
-            MeshMaterial3d(pine_bark_mat.clone()),
-            Transform::from_xyz(tx, trunk_h * 0.5, tz),
-            WorldEntity,
-        ));
-        commands.spawn((
-            Mesh3d(meshes.add(Cone::new(1.9, 2.4))),
-            MeshMaterial3d(pine_needle_mat.clone()),
-            Transform::from_xyz(tx, trunk_h * 0.65 + 1.2, tz),
-            WorldEntity,
-        ));
-        commands.spawn((
-            Mesh3d(meshes.add(Cone::new(1.5, 2.0))),
-            MeshMaterial3d(pine_needle_mat.clone()),
-            Transform::from_xyz(tx, trunk_h * 0.65 + 2.4, tz),
-            WorldEntity,
-        ));
-        commands.spawn((
-            Mesh3d(meshes.add(Cone::new(1.0, 1.6))),
-            MeshMaterial3d(pine_needle_mat.clone()),
-            Transform::from_xyz(tx, trunk_h * 0.65 + 3.4, tz),
-            WorldEntity,
-        ));
-    }
-
-    // Boulders
-    let boulder_coords = [
-        (-4.8, 5.2, 1.1),
-        (7.4, 6.2, 0.9),
-        (-8.2, -6.5, 1.4),
-        (3.8, -9.2, 1.2),
-        (12.5, 2.5, 1.6),
-        (-14.2, 11.0, 1.3),
-        (-5.5, -13.5, 1.5),
-        (11.0, -11.0, 1.2),
-    ];
-    for &(bx, bz, scale) in &boulder_coords {
-        commands.spawn((
-            Mesh3d(meshes.add(Sphere::new(scale))),
-            MeshMaterial3d(granite_material.clone()),
-            Transform::from_xyz(bx, scale * 0.65, bz).with_scale(Vec3::new(1.0, 0.7, 1.2)),
-            WorldEntity,
-        ));
-    }
 
     // Player Character - The Norse Wanderer
     let tunic_mat = materials.add(StandardMaterial {
@@ -943,48 +660,5 @@ fn spawn_midgard_scene(
     spawn_part!(Cylinder::new(0.13, 0.68), trousers_mat.clone(), Vec3::new(-0.16, -0.58, 0.0), AvatarBone::LeftLeg);
     spawn_part!(Cylinder::new(0.13, 0.68), trousers_mat, Vec3::new(0.16, -0.58, 0.0), AvatarBone::RightLeg);
 
-    // Yggdrasil World Pillar
-    let pillar_bark_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.36, 0.28, 0.18),
-        perceptual_roughness: 0.92,
-        ..default()
-    });
-    let pillar_glow_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.45, 0.35, 0.15),
-        emissive: LinearRgba::rgb(0.6, 0.45, 0.15),
-        perceptual_roughness: 0.6,
-        ..default()
-    });
 
-    let pillar_pos = Vec3::new(-20.0, 0.0, 6.0);
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(1.2, 6.0))),
-        MeshMaterial3d(pillar_bark_mat.clone()),
-        Transform::from_xyz(pillar_pos.x, 3.0, pillar_pos.z),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(1.35, 0.4))),
-        MeshMaterial3d(pillar_glow_mat.clone()),
-        Transform::from_xyz(pillar_pos.x, 3.0, pillar_pos.z),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(4.0, 0.15, 1.2))),
-        MeshMaterial3d(pillar_bark_mat),
-        Transform::from_xyz(pillar_pos.x, 6.3, pillar_pos.z),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(1.6, 0.05))),
-        MeshMaterial3d(pillar_glow_mat),
-        Transform::from_xyz(pillar_pos.x, 3.0, pillar_pos.z),
-        Interactable {
-            kind: InteractableKind::YggdrasilPillar,
-            title: "Yggdrasil World Pillar",
-            prompt: "[E] Commune with the World Pillar",
-            range: 3.0,
-        },
-        WorldEntity,
-    ));
 }

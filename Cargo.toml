@@ -1,9 +1,11 @@
 ﻿[workspace]
 resolver = "2"
 members = [
-    "apps/*",
+    "apps/nw-game",
     "crates/*",
+    "nw-worlds/midgardr",
 ]
+default-members = ["apps/nw-game"]
 exclude = [
     "game",
     "server",

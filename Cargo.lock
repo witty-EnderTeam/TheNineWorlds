@@ -4258,33 +4258,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "nw-editor"
-version = "0.1.0"
-dependencies = [
- "egui 0.31.1",
- "nw-assets",
- "nw-core",
- "nw-renderer",
- "nw-tools",
- "nw-world",
- "tracing",
-]
-
-[[package]]
 name = "nw-game"
 version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
  "image",
- "nw-assets",
  "nw-audio",
  "nw-core",
- "nw-gameplay",
  "nw-physics",
  "nw-renderer",
- "nw-ui",
- "nw-world",
  "tracing",
  "ureq",
  "webbrowser",
@@ -4300,6 +4283,13 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "nw-midgardr"
+version = "0.1.0"
+dependencies = [
+ "bevy",
 ]
 
 [[package]]
@@ -4320,6 +4310,7 @@ dependencies = [
  "bevy_egui",
  "glam",
  "nw-core",
+ "nw-midgardr",
  "nw-physics",
  "serde",
  "serde_json",
@@ -4339,16 +4330,6 @@ name = "nw-ui"
 version = "0.1.0"
 dependencies = [
  "egui 0.31.1",
- "tracing",
-]
-
-[[package]]
-name = "nw-world"
-version = "0.1.0"
-dependencies = [
- "bevy_ecs",
- "glam",
- "serde",
  "tracing",
 ]
 

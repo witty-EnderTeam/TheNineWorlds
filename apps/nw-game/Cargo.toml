@@ -7,11 +7,7 @@ edition.workspace = true
 nw-core = { path = "../../crates/nw-core" }
 nw-renderer = { path = "../../crates/nw-renderer" }
 nw-audio = { path = "../../crates/nw-audio" }
-nw-assets = { path = "../../crates/nw-assets" }
-nw-world = { path = "../../crates/nw-world" }
-nw-gameplay = { path = "../../crates/nw-gameplay" }
 nw-physics = { path = "../../crates/nw-physics" }
-nw-ui = { path = "../../crates/nw-ui" }
 bevy.workspace = true
 image = { workspace = true }
 tracing = { workspace = true }
