@@ -2,13 +2,18 @@
 resolver = "2"
 members = [
     "apps/nw-game",
-    "crates/*",
-    "nw-worlds/midgardr",
+    "crates/nw-core",
+    "crates/nw-renderer",
+    "crates/nw-physics",
+    "crates/nw-audio",
+    "crates/nw-worlds/midgardr",
+    "crates/mod_loader",
 ]
 default-members = ["apps/nw-game"]
 exclude = [
     "game",
     "server",
+    "crates/mod_cli",
 ]
 
 [workspace.package]
@@ -17,45 +22,45 @@ license = "UNLICENSED"
 version = "0.1.0"
 
 [workspace.dependencies]
-# Game engine
+# Game engine (trimmed for Windows dev; add "x11"/"wayland" for Linux or "hotpatching" if needed)
 bevy = { version = "0.20.1", default-features = false, features = [
     "default_app",
     "3d_bevy_render",
     "bevy_winit",
     "multi_threaded",
-    "x11",
-    "wayland",
     "bevy_audio",
     "vorbis",
     "bevy_gltf",
+    "file_watcher",
+    "bevy_ui",
 ] }
-bevy_ecs = "0.20.1"
 
 # Math
-glam = "0.33"
+glam = "0.34.3"
 
 # Physics
-oxijolt = "1"
+oxijolt = "1.6.0"
 
 # Assets
-gltf = "1.4"
 image = "0.25"
 
-# UI
-egui = "0.31"
-
 # Serialization
-serde = { version = "1.0", features = ["derive"] }
-ron = "0.10"
-serde_json = "1.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+# Modding
+# zip = "9.9.0"
+# anyhow = "1.0.105"
+# libloading = "0.9.1"
+# dirs = "7.0.0"
 
 # Utilities
-anyhow = "1"
-thiserror = "2"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-notify = "8"
-futures-util = "0.3"
-open = "5"
-ureq = "2"
+thiserror = "2.0.21"
+tracing = "0.1.44"
 
+# Optimize dev builds to keep object counts/sizes manageable and speed up iteration
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

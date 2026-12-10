@@ -3,14 +3,14 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow},
 };
-use tracing::info;
 use bevy_egui::{
     EguiContexts, EguiPrimaryContextPass,
     egui::{
-        self, Align2, Color32, ColorImage, CornerRadius, FontId, Id, LayerId, Margin, Order, Pos2, Rect,
-        RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
+        self, Align2, Color32, ColorImage, CornerRadius, FontId, Id, LayerId, Margin, Order, Pos2,
+        Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
     },
 };
+use tracing::info;
 
 use crate::states::GameState;
 use nw_core::{
@@ -18,6 +18,7 @@ use nw_core::{
     RuneKnowledge, SaveFile, StorySave, WorldState,
 };
 use nw_renderer::CameraLook;
+#[allow(clippy::single_component_path_imports)]
 use webbrowser;
 
 pub struct MenuPlugin;
@@ -167,8 +168,7 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 EguiPrimaryContextPass,
-                (ingame_hud_ui, animation_menu_ui)
-                    .run_if(in_state(GameState::InGameMultiplayer)),
+                (ingame_hud_ui, animation_menu_ui).run_if(in_state(GameState::InGameMultiplayer)),
             )
             .add_systems(
                 OnEnter(GameState::Singleplayer),
@@ -220,7 +220,8 @@ fn load_logo(mut logo: ResMut<LogoImage>) {
         Ok(bytes) => match image::load_from_memory(&bytes) {
             Ok(img) => {
                 let rgba = img.to_rgba8();
-                let pixels: Vec<Color32> = rgba.pixels()
+                let pixels: Vec<Color32> = rgba
+                    .pixels()
                     .map(|p| Color32::from_rgba_premultiplied(p[0], p[1], p[2], p[3]))
                     .collect();
                 logo.image = Some(ColorImage::new(
@@ -410,9 +411,10 @@ fn title_screen_ui(
                                         tex.size()[0] as f32 * scale,
                                         tex.size()[1] as f32 * scale,
                                     );
-                                    ui.add(
-                                        egui::Image::new(egui::load::SizedTexture::new(tex.id(), size))
-                                    );
+                                    ui.add(egui::Image::new(egui::load::SizedTexture::new(
+                                        tex.id(),
+                                        size,
+                                    )));
                                     ui.add_space(10.0);
                                 }
                             }
@@ -1194,10 +1196,7 @@ fn toggle_pause(
 }
 
 /// Applies the VSync setting to the primary window whenever settings change.
-fn apply_vsync(
-    settings: Res<GameSettings>,
-    mut windows: Query<&mut Window, With<PrimaryWindow>>,
-) {
+fn apply_vsync(settings: Res<GameSettings>, mut windows: Query<&mut Window, With<PrimaryWindow>>) {
     if !settings.is_changed() {
         return;
     }
@@ -1402,6 +1401,7 @@ fn paint_pause_backdrop(ctx: &egui::Context) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rpg_menu_button(
     ui: &mut egui::Ui,
     id_source: &str,
@@ -1754,7 +1754,13 @@ fn ingame_hud_ui(
         .is_some_and(|d| d.kind == InteractableKind::YggdrasilPillar)
     {
         let dialogue = interaction.active_dialogue.clone().unwrap();
-        teleport_menu_ui(context, viewport, &mut world_state, &mut interaction, &dialogue);
+        teleport_menu_ui(
+            context,
+            viewport,
+            &mut world_state,
+            &mut interaction,
+            &dialogue,
+        );
         return Ok(());
     }
 
@@ -2323,7 +2329,7 @@ fn animation_menu_ui(
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.set_width(200.0);
-                    
+
                     ui.horizontal(|ui| {
                         ui.label(
                             RichText::new("ANIMATION")
@@ -2351,12 +2357,21 @@ fn animation_menu_ui(
                     ui.add_space(8.0);
 
                     // Pose selection buttons
-                    for pose in [AvatarPose::Idle, AvatarPose::Walk, AvatarPose::Sprint, AvatarPose::Jump] {
+                    for pose in [
+                        AvatarPose::Idle,
+                        AvatarPose::Walk,
+                        AvatarPose::Sprint,
+                        AvatarPose::Jump,
+                    ] {
                         let selected = anim_menu.selected == pose;
                         let btn = egui::Button::new(
                             RichText::new(format!("{}  {}", pose.icon(), pose.label()))
                                 .font(FontId::proportional(12.0))
-                                .color(if selected { theme::FROST } else { theme::TEXT_PRIMARY }),
+                                .color(if selected {
+                                    theme::FROST
+                                } else {
+                                    theme::TEXT_PRIMARY
+                                }),
                         )
                         .min_size(Vec2::new(176.0, 28.0))
                         .fill(if selected {
@@ -2387,5 +2402,3 @@ fn animation_menu_ui(
 
     Ok(())
 }
-
-

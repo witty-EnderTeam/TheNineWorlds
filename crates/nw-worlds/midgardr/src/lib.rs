@@ -169,11 +169,7 @@ pub fn spawn_scene(
             WorldEntity,
         ));
 
-        for (height_offset, radius, height) in [
-            (1.2, 1.9, 2.4),
-            (2.4, 1.5, 2.0),
-            (3.4, 1.0, 1.6),
-        ] {
+        for (height_offset, radius, height) in [(1.2, 1.9, 2.4), (2.4, 1.5, 2.0), (3.4, 1.0, 1.6)] {
             commands.spawn((
                 Mesh3d(meshes.add(Cone::new(radius, height))),
                 MeshMaterial3d(pine_needle_material.clone()),
@@ -184,11 +180,11 @@ pub fn spawn_scene(
     }
 
     commands.spawn((
-        WorldAssetRoot(asset_server.load(
-            GltfAssetLabel::Scene(0).from_asset("models/WoodHouse.glb"),
-        )),
+        WorldAssetRoot(
+            asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/WoodHouse.glb")),
+        ),
         HouseRoot,
-        Transform::from_xyz(10.0, 0.0, 8.0).with_scale(Vec3::splat(2.0)),
+        Transform::from_xyz(10.0, 0.0, 8.0).with_scale(Vec3::splat(2.3)),
         WorldEntity,
     ));
     commands.spawn((
@@ -199,7 +195,7 @@ pub fn spawn_scene(
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_xyz(10.0, 1.0, 8.0),
+        Transform::from_xyz(10.0, 5.0, 8.0),
         WorldEntity,
     ));
 }

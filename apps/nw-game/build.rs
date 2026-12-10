@@ -1,18 +1,14 @@
-// Build script: embed Windows exe icon + stage assets into target/<profile>/payload/
-//
-// Runs BEFORE compilation. Copies the entire `assets/` directory next to the
-// future executable so `cargo build` already produces a runnable payload folder.
-// The executable itself is copied there by the custom runner (see .cargo/config.toml)
-// on the next `cargo run` / `cargo test`.
+// Build script: embed the Windows exe icon and stage runtime assets alongside
+// the executable in Cargo's configured target profile directory.
 
-use std::path::{Path, PathBuf};
 use std::fs;
+use std::path::{Path, PathBuf};
 
 fn find_logo() -> Option<PathBuf> {
     [
         "assets/logo.png",
         "../assets/logo.png",
-        "logo.png",
+        "./logo.png",
         "../logo.png",
     ]
     .iter()
@@ -56,41 +52,49 @@ fn write_ico_from_png(png_bytes: &[u8], size: u32) -> Vec<u8> {
     out
 }
 
-fn stage_assets(_profile: &str) {
+fn stage_assets() {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let assets_src = manifest_dir.join("assets");
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+
+    let mut assets_src = repo_root.join("assets");
+    if !assets_src.exists() {
+        assets_src = manifest_dir.join("assets");
+    }
     if !assets_src.exists() {
         return;
     }
-    // target/<profile>/payload/assets
-    let target_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_else(|_| "target".to_string()));
-    // OUT_DIR is target/<profile>/build/<crate>-<hash>/out, so go up 4 levels to target/<profile>
-    let profile_dir = target_dir.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).and_then(|p| p.parent());
-    if let Some(profile_dir) = profile_dir {
-        let payload_dir = profile_dir.join("payload").join("assets");
-        if let Err(e) = copy_dir_all(&assets_src, &payload_dir) {
-            eprintln!("warning: nw-game build.rs: failed to stage assets: {e}");
-        } else {
-            println!("cargo:warning=nw-game build.rs: staged assets to {}", payload_dir.display());
-        }
+
+    let profile = std::env::var_os("PROFILE");
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let profile_dir = out_dir
+        .ancestors()
+        .find(|ancestor| ancestor.file_name() == profile.as_deref());
+
+    let Some(profile_dir) = profile_dir else {
+        eprintln!("warning: nw-game build.rs: could not locate Cargo profile directory");
+        return;
+    };
+
+    let assets_dst = profile_dir.join("assets");
+    if let Err(e) = copy_dir_all(&assets_src, &assets_dst) {
+        eprintln!("warning: nw-game build.rs: failed to stage assets: {e}");
     }
 }
 
 fn main() {
-    // Re-run if assets change
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let assets_dir = manifest_dir.join("assets");
-    if assets_dir.exists() {
-        println!("cargo:rerun-if-changed=assets");
-    }
-
-    // Detect profile from OUT_DIR (contains "debug" or "release")
-    let out_dir = std::env::var("OUT_DIR").unwrap_or_default();
-    let profile = if out_dir.contains("\\release\\") || out_dir.contains("/release/") {
-        "release"
-    } else {
-        "debug"
-    };
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo_root.join("assets").display()
+    );
+    println!("cargo:rerun-if-changed=assets");
 
     #[cfg(target_os = "windows")]
     {
@@ -101,16 +105,23 @@ fn main() {
 
             if let Ok(img) = image::open(&logo) {
                 let size = img.width().min(img.height()).min(256);
-                let scaled = image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3);
+                let scaled = image::imageops::resize(
+                    &img,
+                    size,
+                    size,
+                    image::imageops::FilterType::Lanczos3,
+                );
                 let mut png = std::io::Cursor::new(Vec::new());
                 if scaled.write_to(&mut png, image::ImageFormat::Png).is_ok() {
                     let png_bytes = png.into_inner();
                     let ico = write_ico_from_png(&png_bytes, size);
-                    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_else(|_| "target".to_string()));
+                    let out_dir = PathBuf::from(
+                        std::env::var("OUT_DIR").unwrap_or_else(|_| "target".to_string()),
+                    );
                     let ico_path = out_dir.join("nw_game_icon.ico");
                     if std::fs::write(&ico_path, &ico).is_ok() {
                         let mut res = winres::WindowsResource::new();
-                        res.set_icon(&ico_path.to_string_lossy().to_string());
+                        res.set_icon(&ico_path.to_string_lossy());
                         let _ = res.compile();
                     }
                 }
@@ -119,7 +130,7 @@ fn main() {
     }
 
     // Stage assets for both debug and release
-    stage_assets(profile);
+    stage_assets();
 }
 
 // Silence unused-import warning on non-Windows targets where the body is a no-op.
