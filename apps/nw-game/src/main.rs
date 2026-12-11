@@ -4,8 +4,6 @@ use bevy::{
 };
 
 use mod_loader::ModLoaderPlugin;
-use nw_core::PlayerPlugin;
-
 mod menus;
 mod states;
 
@@ -115,7 +113,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }),
                     ..default()
                 }),
-            PlayerPlugin,
             ModLoaderPlugin,
         ))
         .add_plugins((

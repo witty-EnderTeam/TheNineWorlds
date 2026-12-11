@@ -25,6 +25,11 @@ fn setup_soundtrack(
     asset_server: Res<AssetServer>,
     settings: Option<Res<GameSettings>>,
 ) {
+    if !soundtrack_exists() {
+        warn!("Soundtrack asset audio/music/song1.ogg not found; skipping playback");
+        return;
+    }
+
     let initial_volume = if let Some(settings) = settings {
         settings.master_volume * settings.music_volume
     } else {
@@ -41,6 +46,32 @@ fn setup_soundtrack(
         },
         BackgroundMusic,
     ));
+}
+
+fn soundtrack_exists() -> bool {
+    let mut candidates = Vec::new();
+
+    let mut cwd = std::env::current_dir().ok();
+    for _ in 0..3 {
+        let Some(dir) = cwd else {
+            break;
+        };
+        candidates.push(dir.join("assets/audio/music/song1.ogg"));
+        cwd = dir.parent().map(std::path::Path::to_path_buf);
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..6 {
+            let Some(parent) = dir else {
+                break;
+            };
+            candidates.push(parent.join("assets/audio/music/song1.ogg"));
+            dir = parent.parent();
+        }
+    }
+
+    candidates.iter().any(|candidate| candidate.is_file())
 }
 
 fn sync_music_volume(

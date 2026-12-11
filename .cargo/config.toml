@@ -1,8 +1,5 @@
 [env]
 CMAKE_POLICY_VERSION_MINIMUM = "3.5"
 
-[build]
-target-dir = "payload"
-
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"

@@ -1,7 +1,6 @@
 # Build artifacts
 /target/
 /build/
-/payload/
 
 # Debug files and PDBs
 /target/*.pdb

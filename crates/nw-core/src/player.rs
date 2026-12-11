@@ -61,6 +61,10 @@ impl Plugin for PlayerPlugin {
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
             .init_resource::<WorldNeedsReload>()
+            .insert_resource(
+                PlayerPhysics::new()
+                    .unwrap_or_else(|error| panic!("Failed to initialize player physics: {error}")),
+            )
             .insert_resource(PhysicsSettings::load_or_default())
             .add_systems(
                 Update,

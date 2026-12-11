@@ -6,9 +6,8 @@ The Nine Worlds is a Rust game built with Bevy. From the repository root, run:
 cargo run
 ```
 
-Build output is directed to `payload/` by [.cargo/config.toml](.cargo/config.toml).
-The game executable and runtime assets are in `payload/debug/` after
-`cargo build`, or `payload/release/` after `cargo build -r`. Cargo also places
-its normal intermediate build files under those profile directories.
+Cargo uses its standard `target/` build directory. The game executable and
+runtime assets are in `target/debug/` after `cargo build`, or
+`target/release/` after `cargo build -r`.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the workspace layout, crate responsibilities, and runtime flow. Worldbuilding notes are in [LORE.md](LORE.md).
