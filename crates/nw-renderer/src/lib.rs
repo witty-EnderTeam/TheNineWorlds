@@ -4,8 +4,8 @@ pub mod scene;
 
 pub use movement::{animate_avatar, control_camera, detect_interactions, flicker_fire_light};
 pub use physics_state::{
-    AvatarAnimation, CameraLook, FireLight, PhysicsSettings, PlayerPhysics, WorldNeedsReload,
-    get_settings_path,
+    AvatarAnimation, CameraLook, FireLight, PhysicsSettings, PlayerCameraMode, PlayerPhysics,
+    WorldNeedsReload, PlayerRespawn, get_settings_path,
 };
 pub use scene::{despawn_and_reload_system, handle_world_travel, setup_scene, spawn_world_scene};
 
@@ -35,12 +35,22 @@ impl Plugin for NineWorldsPlugin {
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
             .init_resource::<WorldNeedsReload>()
+            .init_resource::<PlayerRespawn>()
             .insert_resource(PhysicsSettings::load_or_default())
-            .add_systems(Update, movement::control_camera.in_set(GameControlSet))
-            .add_systems(Update, movement::animate_avatar.in_set(GameControlSet))
-            .add_systems(Update, movement::flicker_fire_light.in_set(GameControlSet))
-            .add_systems(Update, movement::detect_interactions.in_set(GameControlSet))
-            .add_systems(Update, handle_world_travel.in_set(GameControlSet))
-            .add_systems(Update, despawn_and_reload_system.in_set(GameControlSet));
+            .add_systems(Startup, scene::setup_player_animations)
+            .add_systems(
+                Update,
+                (
+                    movement::control_camera,
+                    movement::animate_avatar,
+                    scene::update_player_animation,
+                    movement::flicker_fire_light,
+                    movement::detect_interactions,
+                    handle_world_travel,
+                    despawn_and_reload_system,
+                )
+                    .chain()
+                    .in_set(GameControlSet),
+            );
     }
 }

@@ -1,21 +1,25 @@
 use crate::physics_state::{
-    AvatarAnimation, CameraLook, FireLight, PhysicsClock, PlayerPhysics,
+    AvatarAnimation, CameraLook, FireLight, PhysicsClock, PlayerCameraMode, PlayerPhysics, PlayerRespawn,
+    REST_ANIMATION_RESET_SECONDS,
 };
+use crate::scene::{PlayerModelPart, PlayerModelRoot};
 use bevy::{
     app::AppExit,
+    camera::primitives::Aabb,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
 };
 use nw_core::{
-    ActiveInteraction, AvatarBone, AvatarPart, GameSettings, Interactable, InteractableKind,
-    PlayerCamera, PlayerStats, RuneDialogue, RuneKnowledge,
+    ActiveInteraction, GameSettings, Interactable, InteractableKind, PlayerCamera, PlayerStats,
+    RuneDialogue, RuneKnowledge,
 };
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
     mouse_motion: Res<AccumulatedMouseMotion>,
     mouse_scroll: Res<AccumulatedMouseScroll>,
     settings: Res<GameSettings>,
@@ -25,24 +29,69 @@ pub fn control_camera(
     mut physics: ResMut<PlayerPhysics>,
     mut physics_clock: ResMut<PhysicsClock>,
     mut camera: Query<(&mut Transform, &mut Projection), With<PlayerCamera>>,
-    mut avatar_parts: Query<(&AvatarPart, &mut Transform), Without<PlayerCamera>>,
+    camera_obstacles: Query<
+        (&Aabb, &GlobalTransform),
+        (
+            With<Mesh3d>,
+            Without<PlayerCamera>,
+            Without<PlayerModelRoot>,
+            Without<PlayerModelPart>,
+        ),
+    >,
     mut exit: MessageWriter<AppExit>,
 ) {
     const FIXED_STEP: f32 = 1.0 / 60.0;
+    const CAMERA_RETURN_SPEED: f32 = 9.0;
+
+    let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
+    let delta_secs = time.delta_secs().min(0.1);
+
+    if keys.just_pressed(KeyCode::F5) {
+        look.mode = look.mode.next();
+        look.orbit_yaw = 0.0;
+        look.orbit_pitch = 0.0;
+    }
+
+    look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(0.8, 14.0);
+
+    match look.mode {
+        PlayerCameraMode::FirstPerson => {
+            look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
+            look.pitch =
+                (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-FRAC_PI_2, FRAC_PI_2);
+        }
+        PlayerCameraMode::ThirdPerson | PlayerCameraMode::FacingPlayer => {
+            if mouse_buttons.pressed(MouseButton::Right) {
+                look.orbit_yaw = (look.orbit_yaw + mouse_motion.delta.x * sensitivity + PI)
+                    .rem_euclid(2.0 * PI)
+                    - PI;
+                look.orbit_pitch = (look.orbit_pitch + mouse_motion.delta.y * sensitivity).clamp(
+                    -FRAC_PI_2 - look.camera_pitch,
+                    FRAC_PI_2 - look.camera_pitch,
+                );
+            } else {
+                if !mouse_buttons.just_released(MouseButton::Right) {
+                    look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
+                    look.camera_pitch = (look.camera_pitch + mouse_motion.delta.y * sensitivity)
+                        .clamp(-FRAC_PI_2, FRAC_PI_2);
+                }
+                let return_factor = (-CAMERA_RETURN_SPEED * delta_secs).exp();
+                look.orbit_yaw *= return_factor;
+                look.orbit_pitch *= return_factor;
+                if look.orbit_yaw.abs() < 0.001 {
+                    look.orbit_yaw = 0.0;
+                }
+                if look.orbit_pitch.abs() < 0.001 {
+                    look.orbit_pitch = 0.0;
+                }
+            }
+        }
+    }
 
     let Ok((mut transform, mut projection)) = camera.single_mut() else {
         return;
     };
 
-    // 1. Mouse Look with Sensitivity Scaling
-    let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
-    look.yaw += mouse_motion.delta.x * sensitivity;
-    look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-1.42, 1.42);
-
-    // 2. Camera Zoom with Scroll Wheel
-    look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(2.4, 9.2);
-
-    // 3. Dynamic Field of View
     if let Projection::Perspective(ref mut persp) = *projection {
         let target_fov = settings.fov_degrees.to_radians();
         if (persp.fov - target_fov).abs() > 0.002 {
@@ -50,7 +99,6 @@ pub fn control_camera(
         }
     }
 
-    // 4. Movement Calculation & Sprint / Stamina
     let forward = Vec3::new(look.yaw.sin(), 0.0, -look.yaw.cos());
     let right = Vec3::new(look.yaw.cos(), 0.0, look.yaw.sin());
     let mut movement = Vec3::ZERO;
@@ -69,13 +117,52 @@ pub fn control_camera(
     }
 
     let is_moving = movement != Vec3::ZERO;
+    let mut is_airborne = match physics.0.is_grounded() {
+        Ok(grounded) => !grounded,
+        Err(error) => {
+            error!("Could not check whether player is grounded: {error}");
+            exit.write(AppExit::error());
+            return;
+        }
+    };
+
+    if keys.just_pressed(KeyCode::Space) {
+        match physics.0.jump() {
+            Ok(jumped) => is_airborne |= jumped,
+            Err(error) => {
+                error!("Could not jump: {error}");
+                exit.write(AppExit::error());
+                return;
+            }
+        }
+    }
+
     let sprint_requested = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    let speed = stats.update(is_moving, sprint_requested, time.delta_secs());
+    let speed = movement_speed(
+        &mut stats,
+        is_moving,
+        sprint_requested,
+        is_airborne,
+        time.delta_secs(),
+    );
 
     anim.is_moving = is_moving;
+    anim.is_moving_backwards = is_moving && movement.dot(forward) < -0.001;
     anim.is_sprinting = stats.is_sprinting;
+    anim.is_airborne = is_airborne;
+    anim.idle_duration_secs = if is_moving || is_airborne {
+        0.0
+    } else {
+        (anim.idle_duration_secs + time.delta_secs()).min(REST_ANIMATION_RESET_SECONDS)
+    };
     if is_moving {
-        let stride_speed = if stats.is_sprinting { 11.5 } else { 7.0 };
+        let stride_speed = if is_airborne {
+            3.5
+        } else if stats.is_sprinting {
+            11.5
+        } else {
+            7.0
+        };
         anim.phase = (anim.phase + time.delta_secs() * stride_speed) % (2.0 * PI);
         movement = movement.normalize() * speed;
     } else {
@@ -84,24 +171,13 @@ pub fn control_camera(
 
     if let Err(error) = physics
         .0
-        .set_horizontal_velocity(glam::Vec3::new(movement.x, movement.y, movement.z))
+        .set_horizontal_velocity(Vec3::new(movement.x, movement.y, movement.z))
     {
         error!("Could not set player velocity: {error}");
         exit.write(AppExit::error());
         return;
     }
 
-    // Jump
-    #[allow(clippy::collapsible_if)]
-    if keys.just_pressed(KeyCode::Space) {
-        if let Err(error) = physics.0.jump() {
-            error!("Could not jump: {error}");
-            exit.write(AppExit::error());
-            return;
-        }
-    }
-
-    // Step physics simulation
     physics_clock.accumulator += time.delta_secs().min(0.1);
     while physics_clock.accumulator >= FIXED_STEP {
         if let Err(error) = physics.0.step(FIXED_STEP) {
@@ -112,22 +188,58 @@ pub fn control_camera(
         physics_clock.accumulator -= FIXED_STEP;
     }
 
-    // Sync transforms with player position
     match physics.0.player_position() {
         Ok(position) => {
             let player_position = Vec3::from_array(position.to_array());
-            let facing = Quat::from_rotation_y(-look.yaw);
+            match look.mode {
+                PlayerCameraMode::FirstPerson => {
+                    transform.translation = player_position + Vec3::new(0.0, 0.45, 0.0);
+                    transform.rotation =
+                        Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
+                }
+                PlayerCameraMode::ThirdPerson | PlayerCameraMode::FacingPlayer => {
+                    let base_yaw = if look.mode == PlayerCameraMode::ThirdPerson {
+                        -look.yaw
+                    } else {
+                        PI - look.yaw
+                    };
+                    let camera_yaw = base_yaw + look.orbit_yaw;
+                    let camera_pitch =
+                        (-look.camera_pitch - look.orbit_pitch).clamp(-FRAC_PI_2, FRAC_PI_2);
+                    let camera_rotation =
+                        Quat::from_euler(EulerRot::YXZ, camera_yaw, camera_pitch, 0.0);
+                    let camera_target = player_position + Vec3::new(0.0, 0.45, 0.0);
+                    let desired_position =
+                        camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
+                    let camera_delta = desired_position - camera_target;
+                    let desired_distance = camera_delta.length();
+                    let mut allowed_distance = desired_distance;
 
-            for (part, mut part_transform) in &mut avatar_parts {
-                part_transform.translation = player_position + facing * part.offset;
-                part_transform.rotation = facing;
+                    for (aabb, global_transform) in &camera_obstacles {
+                        let world_to_local = global_transform.affine().inverse();
+                        let local_start = world_to_local.transform_point3(camera_target);
+                        let local_end = world_to_local.transform_point3(desired_position);
+                        let local_padding = Vec3::splat(0.12);
+                        let aabb_min = aabb.min();
+                        let aabb_max = aabb.max();
+                        let Some(hit_fraction) = segment_aabb_intersection(
+                            local_start,
+                            local_end,
+                            Vec3::new(aabb_min.x, aabb_min.y, aabb_min.z) - local_padding,
+                            Vec3::new(aabb_max.x, aabb_max.y, aabb_max.z) + local_padding,
+                        ) else {
+                            continue;
+                        };
+
+                        let hit_distance = desired_distance * hit_fraction;
+                        allowed_distance = allowed_distance.min((hit_distance - 0.12).max(0.0));
+                    }
+
+                    transform.translation =
+                        camera_target + camera_delta.normalize_or_zero() * allowed_distance;
+                    transform.rotation = camera_rotation;
+                }
             }
-
-            let camera_target = player_position + Vec3::new(0.0, 0.45, 0.0);
-            let camera_rotation = Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
-            transform.translation =
-                camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
-            transform.look_at(camera_target, Vec3::Y);
         }
         Err(error) => {
             error!("Could not read player position: {error}");
@@ -137,66 +249,59 @@ pub fn control_camera(
 }
 
 pub fn animate_avatar(
-    anim: Res<AvatarAnimation>,
     look: Res<CameraLook>,
     physics: Res<PlayerPhysics>,
-    mut avatar_parts: Query<(&AvatarPart, &mut Transform), Without<PlayerCamera>>,
+    mut model: Query<(&mut Transform, &mut Visibility), With<PlayerModelRoot>>,
 ) {
     let Ok(position) = physics.0.player_position() else {
         return;
     };
     let player_position = Vec3::from_array(position.to_array());
-    let facing = Quat::from_rotation_y(-look.yaw);
+    let facing = Quat::from_rotation_y(PI - look.yaw);
+    for (mut transform, mut visibility) in &mut model {
+        transform.translation = player_position - Vec3::Y * 0.9;
+        transform.rotation = facing;
+        *visibility = if look.mode == PlayerCameraMode::FirstPerson {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
+    }
+}
 
-    let leg_swing = if anim.is_moving {
-        let max_angle = if anim.is_sprinting { 0.65 } else { 0.45 };
-        anim.phase.sin() * max_angle
-    } else {
-        0.0
-    };
+fn segment_aabb_intersection(start: Vec3, end: Vec3, minimum: Vec3, maximum: Vec3) -> Option<f32> {
+    let direction = end - start;
+    let mut near = 0.0_f32;
+    let mut far = 1.0_f32;
 
-    let arm_swing = if anim.is_moving {
-        let max_angle = if anim.is_sprinting { 0.60 } else { 0.38 };
-        -anim.phase.sin() * max_angle
-    } else {
-        0.0
-    };
-
-    let torso_bob = if anim.is_moving {
-        (anim.phase * 2.0).sin().abs() * (if anim.is_sprinting { 0.045 } else { 0.025 })
-    } else {
-        anim.phase.sin() * 0.008
-    };
-
-    for (part, mut part_transform) in &mut avatar_parts {
-        let mut local_offset = part.offset;
-        let mut local_rot = Quat::IDENTITY;
-
-        match part.bone {
-            AvatarBone::Torso | AvatarBone::Head | AvatarBone::Cowl => {
-                local_offset.y += torso_bob;
+    for axis in 0..3 {
+        if direction[axis].abs() < f32::EPSILON {
+            if start[axis] < minimum[axis] || start[axis] > maximum[axis] {
+                return None;
             }
-            AvatarBone::LeftLeg => {
-                local_rot = Quat::from_rotation_x(leg_swing);
-                local_offset.z += leg_swing * 0.15;
-            }
-            AvatarBone::RightLeg => {
-                local_rot = Quat::from_rotation_x(-leg_swing);
-                local_offset.z -= leg_swing * 0.15;
-            }
-            AvatarBone::LeftArm => {
-                local_rot = Quat::from_rotation_x(arm_swing);
-                local_offset.z += arm_swing * 0.12;
-            }
-            AvatarBone::RightArm => {
-                local_rot = Quat::from_rotation_x(-arm_swing);
-                local_offset.z -= arm_swing * 0.12;
-            }
+            continue;
         }
 
-        part_transform.translation = player_position + facing * local_offset;
-        part_transform.rotation = facing * local_rot;
+        let first = (minimum[axis] - start[axis]) / direction[axis];
+        let second = (maximum[axis] - start[axis]) / direction[axis];
+        near = near.max(first.min(second));
+        far = far.min(first.max(second));
+        if near > far {
+            return None;
+        }
     }
+
+    (far >= 0.0 && near <= 1.0).then_some(near.max(0.0))
+}
+
+fn movement_speed(
+    stats: &mut PlayerStats,
+    is_moving: bool,
+    sprint_requested: bool,
+    is_airborne: bool,
+    delta_secs: f32,
+) -> f32 {
+    stats.update(is_moving, sprint_requested && !is_airborne, delta_secs)
 }
 
 pub fn flicker_fire_light(time: Res<Time>, mut lights: Query<(&FireLight, &mut PointLight)>) {
@@ -281,5 +386,89 @@ pub fn detect_interactions(
 
     if keys.just_pressed(KeyCode::Escape) && active_interaction.active_dialogue.is_some() {
         active_interaction.active_dialogue = None;
+    }
+}
+
+pub fn handle_respawn(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut respawn: ResMut<PlayerRespawn>,
+    mut physics: ResMut<PlayerPhysics>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if !keys.pressed(KeyCode::KeyR) {
+        respawn.hold_duration_secs = 0.0;
+        respawn.triggered_while_held = false;
+        return;
+    }
+
+    if respawn.triggered_while_held {
+        return;
+    }
+
+    respawn.hold_duration_secs += time.delta_secs();
+    if respawn.hold_duration_secs < respawn.player_respawn_time {
+        return;
+    }
+
+    // Respawn position is the player's feet; teleport expects the capsule center.
+    let target = respawn.player_respawn_position + Vec3::Y * 0.9;
+    if let Err(error) = physics.0.teleport(target) {
+        error!("Could not respawn player: {error}");
+        exit.write(AppExit::error());
+        return;
+    }
+
+    respawn.triggered_while_held = true;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{movement_speed, segment_aabb_intersection};
+    use bevy::prelude::Vec3;
+    use nw_core::PlayerStats;
+
+    #[test]
+    fn camera_segment_stops_at_near_side_of_obstacle() {
+        let hit = segment_aabb_intersection(
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, 10.0),
+            Vec3::new(-1.0, -1.0, 4.0),
+            Vec3::new(1.0, 1.0, 6.0),
+        );
+
+        assert_eq!(hit, Some(0.4));
+    }
+
+    #[test]
+    fn camera_segment_misses_obstacle_outside_parallel_axis() {
+        let hit = segment_aabb_intersection(
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(2.0, 0.0, 10.0),
+            Vec3::new(-1.0, -1.0, 4.0),
+            Vec3::new(1.0, 1.0, 6.0),
+        );
+
+        assert_eq!(hit, None);
+    }
+
+    #[test]
+    fn airborne_player_cannot_sprint() {
+        let mut stats = PlayerStats::default();
+
+        let speed = movement_speed(&mut stats, true, true, true, 0.1);
+
+        assert_eq!(speed, 4.6);
+        assert!(!stats.is_sprinting);
+    }
+
+    #[test]
+    fn grounded_player_can_still_sprint() {
+        let mut stats = PlayerStats::default();
+
+        let speed = movement_speed(&mut stats, true, true, false, 0.1);
+
+        assert_eq!(speed, 8.2);
+        assert!(stats.is_sprinting);
     }
 }

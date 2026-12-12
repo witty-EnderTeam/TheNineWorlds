@@ -31,12 +31,13 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_audio",
     "vorbis",
     "bevy_gltf",
+    "jpeg",
     "file_watcher",
     "bevy_ui",
 ] }
 
 # Math
-glam = "0.34.3"
+glam = "0.33.12"
 
 # Physics
 oxijolt = "1.6.0"

@@ -1302,7 +1302,7 @@ dependencies = [
  "approx",
  "bevy_reflect",
  "derive_more",
- "glam 0.33.12",
+ "glam",
  "libm",
  "rand 0.10.3",
  "serde",
@@ -1331,7 +1331,7 @@ dependencies = [
  "bytemuck",
  "derive_more",
  "encase",
- "glam 0.33.12",
+ "glam",
  "half",
  "hexasphere",
  "serde",
@@ -1463,7 +1463,7 @@ dependencies = [
  "downcast-rs",
  "erased-serde",
  "foldhash 0.2.0",
- "glam 0.33.12",
+ "glam",
  "indexmap",
  "inventory",
  "petgraph",
@@ -1528,7 +1528,7 @@ dependencies = [
  "derive_more",
  "downcast-rs",
  "encase",
- "glam 0.33.12",
+ "glam",
  "image",
  "indexmap",
  "itertools 0.14.0",
@@ -3057,12 +3057,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "glam"
-version = "0.34.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
-
-[[package]]
 name = "glifo"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3233,7 +3227,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "163385eff5a0cf606ebe2c10b3a44ab02f4306e83fbd068a64f5e1d72a3049ac"
 dependencies = [
  "constgebra",
- "glam 0.33.12",
+ "glam",
  "tinyvec",
 ]
 
@@ -4295,7 +4289,6 @@ name = "nw-core"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "glam 0.34.3",
  "nw-midgardr",
  "nw-physics",
  "rand 0.8.8",
@@ -4320,7 +4313,6 @@ dependencies = [
  "nw-renderer",
  "tracing",
  "webbrowser",
- "winres",
 ]
 
 [[package]]
@@ -4334,7 +4326,7 @@ dependencies = [
 name = "nw-physics"
 version = "0.1.0"
 dependencies = [
- "glam 0.34.3",
+ "glam",
  "oxijolt",
 ]
 
@@ -4344,7 +4336,6 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
- "glam 0.34.3",
  "nw-core",
  "nw-midgardr",
  "nw-physics",
@@ -6011,15 +6002,6 @@ dependencies = [
 
 [[package]]
 name = "toml"
-version = "0.5.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4f7f0dd8d50a853a531c426359045b1998f04219d88799810762cd4ad314234"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "toml"
 version = "1.2.1+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5755c51863cdac711f1956baf8eb9588e060755f7d3c4c979e70ea1e1f32cd7"
@@ -6523,7 +6505,7 @@ dependencies = [
  "num-traits",
  "serde",
  "thiserror 2.0.21",
- "toml 1.2.1+spec-1.1.0",
+ "toml",
  "wesl-core",
  "wesl-macros",
  "wgsl-parse",
@@ -7191,15 +7173,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "winres"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b68db261ef59e9e52806f688020631e987592bd83619edccda9c47d42cde4f6c"
-dependencies = [
- "toml 0.5.11",
 ]
 
 [[package]]

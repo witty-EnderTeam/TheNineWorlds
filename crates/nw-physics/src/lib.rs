@@ -3,8 +3,8 @@ use oxijolt::prelude::{
     AllowedDofs, BodyId, BodySettings, PhysicsWorld, Shape, WorldSettings,
     math::{RVec3, Vec3 as PhysicsVec3},
 };
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::error::Error;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 const FLOOR_HALF_EXTENT: f32 = 50.0;
 const PLAYER_RADIUS: f32 = 0.35;
@@ -34,15 +34,11 @@ impl FirstPersonPhysics {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let gravity = f32::from_bits(GLOBAL_GRAVITY.load(Ordering::Relaxed));
         let mut world = PhysicsWorld::new(
-            WorldSettings::default().gravity(PhysicsVec3::new(
-                0.0,
-                -gravity,
-                0.0,
-            )),
+            WorldSettings::default().gravity(PhysicsVec3::new(0.0, -gravity, 0.0)),
         )?;
 
-        let floor_shape = Shape::new_box(PhysicsVec3::new(FLOOR_HALF_EXTENT, 0.5, FLOOR_HALF_EXTENT))?;
-        let house_shape = Shape::new_box(PhysicsVec3::new(5.0, 5.0, 5.0))?; // Example house dimensions
+        let floor_shape =
+            Shape::new_box(PhysicsVec3::new(FLOOR_HALF_EXTENT, 0.5, FLOOR_HALF_EXTENT))?;
         world.create_body(
             &floor_shape,
             &BodySettings::new_static().position(RVec3::new(0.0, -0.5, 0.0)),
@@ -52,7 +48,7 @@ impl FirstPersonPhysics {
         let player = world.create_body(
             &player_shape,
             &BodySettings::new_dynamic()
-                .position(RVec3::new(0.0, 1.1, 8.0))
+                .position(RVec3::new(0.0, PLAYER_GROUND_HEIGHT, 0.0))
                 .allowed_dofs(
                     AllowedDofs::TRANSLATION_X
                         | AllowedDofs::TRANSLATION_Y
@@ -61,25 +57,18 @@ impl FirstPersonPhysics {
                 .friction(0.0),
         )?;
 
-        world.create_body(
-            &house_shape,
-            &BodySettings::new_static().position(RVec3::new(0.0, 2.5, 0.0)),
-        )?;
         Ok(Self { world, player })
     }
-    
+
     pub fn is_climbing(&self) -> Result<bool, Box<dyn Error>> {
-            let _player_position = self.world.body(self.player)?.position();
+        let _player_position = self.world.body(self.player)?.position();
         // Note: bodies_near_point may not exist in this version of oxijolt
         // This is a stub implementation
         Ok(false)
     }
 
     /// Sets horizontal movement speed while preserving Jolt's vertical velocity and gravity.
-    pub fn set_horizontal_velocity(
-        &mut self,
-        velocity: Vec3,
-    ) -> Result<(), Box<dyn Error>> {
+    pub fn set_horizontal_velocity(&mut self, velocity: Vec3) -> Result<(), Box<dyn Error>> {
         if !velocity.is_finite() {
             return Err(std::io::Error::other("Player velocity must be finite").into());
         }
@@ -91,18 +80,23 @@ impl FirstPersonPhysics {
         Ok(())
     }
 
-    /// Jumps only while the player is touching the floor.
-    pub fn jump(&mut self) -> Result<bool, Box<dyn Error>> {
+    pub fn is_grounded(&self) -> Result<bool, Box<dyn Error>> {
         let body = self.world.body(self.player)?;
         let position = body.position();
         let velocity = body.linear_velocity();
-        if position.y > PLAYER_GROUND_HEIGHT + 0.05 || velocity.y > 0.1 {
+        Ok(position.y <= PLAYER_GROUND_HEIGHT + 0.05 && velocity.y <= 0.1)
+    }
+
+    /// Jumps only while the player is touching the floor.
+    pub fn jump(&mut self) -> Result<bool, Box<dyn Error>> {
+        if !self.is_grounded()? {
             return Ok(false);
         }
 
+        let velocity = self.world.body(self.player)?.linear_velocity();
         self.world
             .body_mut(self.player)?
-            .set_linear_velocity(PhysicsVec3::new(velocity.x, 6.0, velocity.z))?;
+            .set_linear_velocity(PhysicsVec3::new(velocity.x, 5.0, velocity.z))?;
         Ok(true)
     }
 
@@ -117,11 +111,7 @@ impl FirstPersonPhysics {
     /// Position of the capsule center in world space.
     pub fn player_position(&self) -> Result<Vec3, Box<dyn Error>> {
         let position = self.world.body(self.player)?.position();
-        Ok(Vec3::new(
-            position.x,
-            position.y,
-            position.z,
-        ))
+        Ok(Vec3::new(position.x, position.y, position.z))
     }
 
     /// Zeroes all velocity, freezing the player in place (used while a menu
@@ -153,12 +143,15 @@ impl FirstPersonPhysics {
 
 #[cfg(test)]
 mod tests {
-    use super::FirstPersonPhysics;
+    use super::{FirstPersonPhysics, PLAYER_GROUND_HEIGHT};
     use glam::Vec3;
 
     #[test]
     fn gravity_falls_and_the_floor_stops_the_player() {
         let mut physics = FirstPersonPhysics::new().expect("create Jolt world");
+        physics
+            .teleport(Vec3::new(0.0, PLAYER_GROUND_HEIGHT + 0.2, 0.0))
+            .expect("move player above floor");
         let start_y = physics.player_position().expect("read player position").y;
 
         for _ in 0..180 {
@@ -188,7 +181,9 @@ mod tests {
             physics.step(1.0 / 60.0).expect("land on floor");
         }
 
+        assert!(physics.is_grounded().expect("check grounded state"));
         assert!(physics.jump().expect("jump from floor"));
+        assert!(!physics.is_grounded().expect("check airborne state"));
         let jump_start = physics.player_position().expect("read jump position").y;
         physics.step(1.0 / 60.0).expect("step jump");
         assert!(
@@ -202,6 +197,7 @@ mod tests {
         }
         let landed_position = physics.player_position().expect("read landed position");
         assert!((landed_position.y - 0.9).abs() < 0.15);
+        assert!(physics.is_grounded().expect("check landed state"));
         assert!(physics.jump().expect("jump after landing"));
     }
 }

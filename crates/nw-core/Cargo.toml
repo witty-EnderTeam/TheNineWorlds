@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 bevy.workspace = true
-glam.workspace = true
 nw-physics = { path = "../nw-physics" }
 nw-midgardr = { path = "../nw-worlds/midgardr" }
 rand = "0.8"

@@ -1,10 +1,74 @@
-use crate::physics_state::{PlayerPhysics, WorldNeedsReload};
+use crate::physics_state::{PlayerPhysics, REST_ANIMATION_RESET_SECONDS, WorldNeedsReload};
 use bevy::{
     pbr::{DistanceFog, FogFalloff},
     prelude::*,
+    world_serialization::WorldInstanceReady,
 };
-use nw_core::{AvatarBone, AvatarPart, NineWorld, PlayerCamera, WorldState};
+use nw_core::{NineWorld, PlayerCamera, WorldState};
 use nw_midgardr::WorldEntity;
+use std::time::Duration;
+
+const PLAYER_MODEL_PATH: &str = "models/characters/viking-rigged.glb";
+
+#[derive(Resource, Clone)]
+pub struct PlayerAnimationRig {
+    graph: Handle<AnimationGraph>,
+    walk: AnimationNodeIndex,
+    run: AnimationNodeIndex,
+}
+
+#[derive(Component)]
+pub struct PlayerModelRoot;
+
+#[derive(Component)]
+pub struct PlayerModelPart;
+
+#[derive(Component, Clone)]
+struct PlayerAnimationSetup {
+    graph: Handle<AnimationGraph>,
+    walk: AnimationNodeIndex,
+    run: AnimationNodeIndex,
+}
+
+#[derive(Component)]
+pub(crate) struct PlayerAnimationController {
+    walk: AnimationNodeIndex,
+    run: AnimationNodeIndex,
+    current: LocomotionAnimation,
+    paused: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LocomotionAnimation {
+    Idle,
+    Walk,
+    Run,
+}
+
+pub fn setup_player_animations(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+) {
+    let mut graph = AnimationGraph::new();
+    let root = graph.root;
+    let walk = graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_MODEL_PATH)),
+        1.0,
+        root,
+    );
+    let run = graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(1).from_asset(PLAYER_MODEL_PATH)),
+        1.0,
+        root,
+    );
+
+    commands.insert_resource(PlayerAnimationRig {
+        graph: graphs.add(graph),
+        walk,
+        run,
+    });
+}
 
 pub fn setup_scene(
     mut initialized: Local<bool>,
@@ -13,12 +77,20 @@ pub fn setup_scene(
     materials: ResMut<Assets<StandardMaterial>>,
     world_state: Res<WorldState>,
     asset_server: Res<AssetServer>,
+    player_animation_rig: Res<PlayerAnimationRig>,
 ) {
     if *initialized && world_state.travel_request.is_none() {
         return;
     }
     *initialized = true;
-    spawn_world_scene(commands, meshes, materials, world_state, asset_server);
+    spawn_world_scene(
+        commands,
+        meshes,
+        materials,
+        world_state,
+        asset_server,
+        player_animation_rig,
+    );
 }
 
 /// Handles world travel requests from the teleport menu.
@@ -39,7 +111,7 @@ pub fn handle_world_travel(
         return;
     };
 
-    let spawn_pos = glam::Vec3::new(current_pos.x, current_pos.y, current_pos.z);
+    let spawn_pos = Vec3::new(current_pos.x, current_pos.y, current_pos.z);
 
     if let Err(e) = physics.0.teleport(spawn_pos) {
         error!("Failed to teleport player for world travel: {}", e);
@@ -59,6 +131,7 @@ pub fn despawn_and_reload_system(
     meshes: ResMut<Assets<Mesh>>,
     materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
+    player_animation_rig: Res<PlayerAnimationRig>,
 ) {
     let Some(_target_world) = world_needs_reload.pending.take() else {
         return;
@@ -68,7 +141,14 @@ pub fn despawn_and_reload_system(
         commands.entity(entity).despawn();
     }
 
-    spawn_world_scene(commands, meshes, materials, world_state, asset_server);
+    spawn_world_scene(
+        commands,
+        meshes,
+        materials,
+        world_state,
+        asset_server,
+        player_animation_rig,
+    );
 
     info!("Despawned old world entities and spawned new world scene");
 }
@@ -80,6 +160,7 @@ pub fn spawn_world_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
     world_state: Res<WorldState>,
     asset_server: Res<AssetServer>,
+    player_animation_rig: Res<PlayerAnimationRig>,
 ) {
     match world_state.current_world {
         NineWorld::Midgard => {
@@ -102,14 +183,14 @@ pub fn spawn_world_scene(
     }
 
     nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
-    spawn_midgard_player_scene(&mut commands, &mut meshes, &mut materials);
+    spawn_midgard_player_scene(&mut commands, &asset_server, &player_animation_rig);
 }
 
 /// Spawns the player camera and avatar used in the Midgardr scene.
 fn spawn_midgard_player_scene(
     commands: &mut Commands,
-    meshes: &mut ResMut<Assets<Mesh>>,
-    materials: &mut ResMut<Assets<StandardMaterial>>,
+    asset_server: &AssetServer,
+    animation_rig: &PlayerAnimationRig,
 ) {
     commands.spawn((
         Camera3d::default(),
@@ -127,94 +208,135 @@ fn spawn_midgard_player_scene(
         WorldEntity,
     ));
 
-    let tunic_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.28, 0.38),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-    let skin_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.85, 0.70, 0.56),
-        perceptual_roughness: 0.6,
-        ..default()
-    });
-    let cowl_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.16, 0.20, 0.25),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let trousers_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.16, 0.20),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let amulet_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.82, 0.66, 0.28),
-        metallic: 0.8,
-        perceptual_roughness: 0.3,
-        ..default()
-    });
+    commands
+        .spawn((
+            WorldAssetRoot(
+                asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_MODEL_PATH)),
+            ),
+            Transform::from_xyz(0.0, 0.0, 8.0),
+            PlayerModelRoot,
+            PlayerAnimationSetup {
+                graph: animation_rig.graph.clone(),
+                walk: animation_rig.walk,
+                run: animation_rig.run,
+            },
+            WorldEntity,
+            Visibility::Visible,
+        ))
+        .observe(start_player_animation);
+}
 
-    macro_rules! spawn_part {
-        ($mesh:expr, $mat:expr, $offset:expr, $bone:expr) => {
-            commands.spawn((
-                Mesh3d(meshes.add($mesh)),
-                MeshMaterial3d($mat),
-                Transform::default(),
-                AvatarPart {
-                    offset: $offset,
-                    bone: $bone,
-                },
-                WorldEntity,
-            ));
-        };
+fn start_player_animation(
+    world_ready: On<WorldInstanceReady>,
+    mut commands: Commands,
+    roots: Query<&PlayerAnimationSetup>,
+    children: Query<&Children>,
+    animation_players: Query<Entity, With<AnimationPlayer>>,
+) {
+    let Ok(rig) = roots.get(world_ready.entity) else {
+        return;
+    };
+
+    let mut player_entity = None;
+    for entity in children.iter_descendants(world_ready.entity) {
+        commands.entity(entity).insert(PlayerModelPart);
+        if player_entity.is_none() && animation_players.contains(entity) {
+            player_entity = Some(entity);
+        }
     }
 
-    spawn_part!(
-        Cylinder::new(0.32, 0.75),
-        tunic_mat.clone(),
-        Vec3::new(0.0, 0.05, 0.0),
-        AvatarBone::Torso
-    );
-    spawn_part!(
-        Sphere::new(0.22),
-        skin_mat,
-        Vec3::new(0.0, 0.70, 0.0),
-        AvatarBone::Head
-    );
-    spawn_part!(
-        Sphere::new(0.25),
-        cowl_mat,
-        Vec3::new(0.0, 0.74, -0.04),
-        AvatarBone::Cowl
-    );
-    spawn_part!(
-        Cylinder::new(0.12, 0.05),
-        amulet_mat,
-        Vec3::new(0.0, 0.35, 0.32),
-        AvatarBone::Torso
-    );
-    spawn_part!(
-        Cylinder::new(0.10, 0.65),
-        tunic_mat.clone(),
-        Vec3::new(-0.42, 0.08, 0.0),
-        AvatarBone::LeftArm
-    );
-    spawn_part!(
-        Cylinder::new(0.10, 0.65),
-        tunic_mat,
-        Vec3::new(0.42, 0.08, 0.0),
-        AvatarBone::RightArm
-    );
-    spawn_part!(
-        Cylinder::new(0.13, 0.68),
-        trousers_mat.clone(),
-        Vec3::new(-0.16, -0.58, 0.0),
-        AvatarBone::LeftLeg
-    );
-    spawn_part!(
-        Cylinder::new(0.13, 0.68),
-        trousers_mat,
-        Vec3::new(0.16, -0.58, 0.0),
-        AvatarBone::RightLeg
-    );
+    let Some(player_entity) = player_entity else {
+        error!("Player GLB loaded without an AnimationPlayer");
+        return;
+    };
+
+    commands.entity(player_entity).insert((
+        AnimationGraphHandle(rig.graph.clone()),
+        AnimationTransitions::new(),
+        PlayerAnimationController {
+            walk: rig.walk,
+            run: rig.run,
+            current: LocomotionAnimation::Idle,
+            paused: false,
+        },
+    ));
+}
+
+pub(crate) fn update_player_animation(
+    locomotion: Res<crate::physics_state::AvatarAnimation>,
+    mut players: Query<(
+        &mut AnimationPlayer,
+        &mut AnimationTransitions,
+        &mut PlayerAnimationController,
+    )>,
+) {
+    let desired = if !locomotion.is_moving {
+        LocomotionAnimation::Idle
+    } else if locomotion.is_sprinting && !locomotion.is_airborne {
+        LocomotionAnimation::Run
+    } else {
+        LocomotionAnimation::Walk
+    };
+
+    for (mut player, mut transitions, mut controller) in &mut players {
+        if desired == LocomotionAnimation::Idle {
+            if controller.current != LocomotionAnimation::Idle {
+                if locomotion.idle_duration_secs >= REST_ANIMATION_RESET_SECONDS {
+                    player.stop_all();
+                    controller.current = LocomotionAnimation::Idle;
+                    controller.paused = false;
+                } else if !controller.paused {
+                    player.pause_all();
+                    controller.paused = true;
+                }
+            }
+            continue;
+        }
+
+        if controller.paused {
+            if controller.current == desired {
+                player.resume_all();
+            } else {
+                player.stop_all();
+            }
+            controller.paused = false;
+        }
+
+        if controller.current != desired {
+            controller.current = desired;
+            match desired {
+                LocomotionAnimation::Idle => {}
+                LocomotionAnimation::Walk => {
+                    transitions
+                        .play(&mut player, controller.walk, Duration::from_millis(150))
+                        .repeat();
+                }
+                LocomotionAnimation::Run => {
+                    transitions
+                        .play(&mut player, controller.run, Duration::from_millis(150))
+                        .repeat();
+                }
+            }
+        }
+
+        let playback_speed = if locomotion.is_airborne { 0.5 } else { 1.0 }
+            * if locomotion.is_moving_backwards {
+                -1.0
+            } else {
+                1.0
+            };
+        match desired {
+            LocomotionAnimation::Walk => {
+                if let Some(animation) = player.animation_mut(controller.walk) {
+                    animation.set_speed(playback_speed);
+                }
+            }
+            LocomotionAnimation::Run => {
+                if let Some(animation) = player.animation_mut(controller.run) {
+                    animation.set_speed(playback_speed);
+                }
+            }
+            LocomotionAnimation::Idle => {}
+        }
+    }
 }

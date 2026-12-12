@@ -5,6 +5,30 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+pub(crate) const REST_ANIMATION_RESET_SECONDS: f32 = 2.0;
+
+#[derive(Resource)]
+pub struct PlayerRespawn{
+    pub player_respawn_time: f32,
+    pub player_respawn_position: Vec3,
+    pub hold_duration_secs: f32,
+    pub triggered_while_held: bool,
+}
+
+impl Default for PlayerRespawn {
+    fn default() -> Self {
+        Self {
+            player_respawn_time: 3.0,
+            player_respawn_position: Vec3::new(0.0, 0.0, 0.0),
+            hold_duration_secs: 0.0,
+            triggered_while_held: false,
+        }
+    }
+}
+
+
+
+
 #[derive(Resource)]
 pub struct PlayerPhysics(pub nw_physics::FirstPersonPhysics);
 
@@ -19,20 +43,66 @@ impl PlayerPhysics {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerCameraMode {
+    FirstPerson,
+    ThirdPerson,
+    FacingPlayer,
+}
+
+impl PlayerCameraMode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::ThirdPerson => Self::FirstPerson,
+            Self::FirstPerson => Self::FacingPlayer,
+            Self::FacingPlayer => Self::ThirdPerson,
+        }
+    }
+}
+
 #[derive(Resource)]
 pub struct CameraLook {
     pub yaw: f32,
     pub pitch: f32,
     pub distance: f32,
+    pub mode: PlayerCameraMode,
+    pub camera_pitch: f32,
+    pub orbit_yaw: f32,
+    pub orbit_pitch: f32,
 }
 
 impl Default for CameraLook {
     fn default() -> Self {
         Self {
             yaw: 0.0,
-            pitch: 0.22,
+            pitch: 0.0,
             distance: 4.8,
+            mode: PlayerCameraMode::ThirdPerson,
+            camera_pitch: 0.22,
+            orbit_yaw: 0.0,
+            orbit_pitch: 0.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PlayerCameraMode;
+
+    #[test]
+    fn camera_modes_cycle_in_f5_order() {
+        assert_eq!(
+            PlayerCameraMode::ThirdPerson.next(),
+            PlayerCameraMode::FirstPerson
+        );
+        assert_eq!(
+            PlayerCameraMode::FirstPerson.next(),
+            PlayerCameraMode::FacingPlayer
+        );
+        assert_eq!(
+            PlayerCameraMode::FacingPlayer.next(),
+            PlayerCameraMode::ThirdPerson
+        );
     }
 }
 
@@ -40,7 +110,10 @@ impl Default for CameraLook {
 pub struct AvatarAnimation {
     pub phase: f32,
     pub is_moving: bool,
+    pub is_moving_backwards: bool,
     pub is_sprinting: bool,
+    pub is_airborne: bool,
+    pub idle_duration_secs: f32,
 }
 
 #[derive(Component)]

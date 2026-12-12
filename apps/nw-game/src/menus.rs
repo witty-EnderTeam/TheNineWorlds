@@ -299,7 +299,7 @@ fn save_on_pause(
         current_chapter: world_state.current_world as u32,
         completed_chapters: vec![],
         current_world: world_state.current_world,
-        player_position: [0.0, 1.1, 8.0],
+        player_position: [0.0, 0.0, 0.0],
         player_stats: PlayerStatsSave::from(player_stats.clone()),
         rune_knowledge: rune_knowledge.discovered_runes.iter().cloned().collect(),
         chapter_progress: ChapterProgress::default(),

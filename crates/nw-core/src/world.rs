@@ -167,7 +167,7 @@ pub fn handle_world_travel(
     };
 
     let spawn_pos = Vec3::from_array(current_pos.to_array());
-    let target_pos = glam::Vec3::new(spawn_pos.x, spawn_pos.y, spawn_pos.z);
+    let target_pos = Vec3::new(spawn_pos.x, spawn_pos.y, spawn_pos.z);
 
     if let Err(error) = physics.0.teleport(target_pos) {
         warn!("Failed to teleport player during world travel: {error}");

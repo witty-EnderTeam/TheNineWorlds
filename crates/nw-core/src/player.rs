@@ -11,7 +11,7 @@ use bevy::{
 use nw_physics::FirstPersonPhysics;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 /// Player camera component for first-person view.
 #[derive(Component)]
@@ -220,7 +220,7 @@ pub fn control_camera(
 
     let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
     look.yaw += mouse_motion.delta.x * sensitivity;
-    look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-1.42, 1.42);
+    look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-FRAC_PI_2, FRAC_PI_2);
     look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(2.4, 9.2);
 
     if let Projection::Perspective(ref mut persp) = *projection {
@@ -263,7 +263,7 @@ pub fn control_camera(
 
     if let Err(error) = physics
         .0
-        .set_horizontal_velocity(glam::Vec3::new(movement.x, movement.y, movement.z))
+        .set_horizontal_velocity(Vec3::new(movement.x, movement.y, movement.z))
     {
         error!("Could not set player velocity: {error}");
         exit.write(AppExit::error());
@@ -302,7 +302,7 @@ pub fn control_camera(
             let camera_rotation = Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
             transform.translation =
                 camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
-            transform.look_at(camera_target, Vec3::Y);
+            transform.rotation = camera_rotation;
         }
         Err(error) => {
             error!("Could not read player position: {error}");
