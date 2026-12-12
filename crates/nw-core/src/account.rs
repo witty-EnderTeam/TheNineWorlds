@@ -15,6 +15,7 @@ pub struct Account {
 }
 
 impl Account {
+    /// Simple salted hash for passwords (not cryptographically secure, placeholder).
     pub fn hash_password(password: &str) -> String {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -25,7 +26,7 @@ impl Account {
     }
 }
 
-/// Server-side account store.
+/// Server-side account store with session management.
 #[derive(Debug, Clone, Resource)]
 pub struct AccountSystem {
     pub accounts: Vec<Account>,
@@ -153,3 +154,5 @@ fn current_unix_secs() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
+
+// Server-side account management: create, verify, login, sessions.

@@ -2,6 +2,7 @@ use crate::player::{
     AvatarBone, AvatarPart, FireLight, PlayerCamera, PlayerPhysics,
 };
 use bevy::prelude::*;
+use bevy::pbr::{DistanceFog, FogFalloff};
 use nw_midgardr::WorldEntity;
 use serde::{Deserialize, Serialize};
 
@@ -145,10 +146,12 @@ pub struct ActiveInteraction {
     pub active_dialogue: Option<RuneDialogue>,
 }
 
+/// Resets world state to default (Midgard).
 pub fn despawn_and_reload_system(_commands: Commands, mut world_state: ResMut<WorldState>) {
     world_state.current_world = NineWorld::default();
 }
 
+/// Handles world travel requests: teleports player and triggers scene reload.
 pub fn handle_world_travel(
     mut world_state: ResMut<WorldState>,
     mut world_needs_reload: ResMut<WorldNeedsReload>,
@@ -188,6 +191,7 @@ pub fn flicker_fire_light(mut query: Query<(&mut FireLight, &Transform)>) {
     }
 }
 
+/// Spawns the world scene (lighting, fog, terrain, structures) based on current world.
 pub fn spawn_world_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -219,6 +223,7 @@ pub fn spawn_world_scene(
     spawn_midgard_player_scene(&mut commands, &mut meshes, &mut materials);
 }
 
+/// Spawns the Midgard-specific player scene (camera, fog, avatar parts).
 fn spawn_midgard_player_scene(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -331,3 +336,5 @@ fn spawn_midgard_player_scene(
         AvatarBone::RightLeg
     );
 }
+
+// World state, travel, interactions, rune panel, scene spawning.

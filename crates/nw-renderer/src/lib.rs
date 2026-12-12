@@ -14,9 +14,11 @@ use bevy_egui::EguiPlugin;
 use nw_core::{ActiveInteraction, PlayerStats, RuneKnowledge, WorldState};
 use nw_midgardr::MidgardrPlugin;
 
+/// System set for gameplay systems (camera, movement, physics, interactions).
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameControlSet;
 
+/// Main renderer plugin: scene setup, player, camera, physics, world travel.
 pub struct NineWorldsPlugin;
 
 impl Plugin for NineWorldsPlugin {
@@ -54,3 +56,5 @@ impl Plugin for NineWorldsPlugin {
             );
     }
 }
+
+// Renderer plugin: configures physics, camera, movement, scene setup, and world travel.

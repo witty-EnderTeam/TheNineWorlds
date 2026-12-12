@@ -21,6 +21,7 @@ use nw_renderer::CameraLook;
 #[allow(clippy::single_component_path_imports)]
 use webbrowser;
 
+/// Plugin providing all UI menus: title, settings, pause, rune panel, etc.
 pub struct MenuPlugin;
 
 // ============================================================================
@@ -46,6 +47,7 @@ impl Default for MultiplayerConfig {
 
 pub use nw_core::GameSettings;
 
+/// Which game mode was selected on the New Game screen.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum ActiveGameMode {
     #[default]
@@ -69,6 +71,7 @@ impl ActiveGameMode {
     }
 }
 
+/// Where to return after leaving Settings menu.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum SettingsReturnTarget {
     #[default]
@@ -76,6 +79,7 @@ enum SettingsReturnTarget {
     Paused,
 }
 
+/// Which settings tab is active.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum SettingsTab {
     #[default]

@@ -17,7 +17,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 #[derive(Component)]
 pub struct PlayerCamera;
 
-/// Avatar part enum for player character.
+/// Avatar part type enum (unused, kept for reference).
 #[derive(Component, Debug, Clone, Copy)]
 pub enum AvatarPartType {
     Head,
@@ -27,12 +27,14 @@ pub enum AvatarPartType {
     Cowl,
 }
 
+/// Avatar part attached to a bone with a local offset.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct AvatarPart {
     pub offset: Vec3,
     pub bone: AvatarBone,
 }
 
+/// Bones of the player avatar hierarchy.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AvatarBone {
     Head,
@@ -44,6 +46,7 @@ pub enum AvatarBone {
     Cowl,
 }
 
+/// System set for player gameplay systems.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameControlSet;
 
@@ -81,6 +84,7 @@ impl Plugin for PlayerPlugin {
     }
 }
 
+/// Wrapper for Jolt physics instance.
 #[derive(Resource)]
 pub struct PlayerPhysics(pub FirstPersonPhysics);
 
@@ -95,6 +99,7 @@ impl PlayerPhysics {
     }
 }
 
+/// Camera look state: yaw, pitch, distance from player.
 #[derive(Resource, Default)]
 pub struct CameraLook {
     pub yaw: f32,
@@ -102,6 +107,7 @@ pub struct CameraLook {
     pub distance: f32,
 }
 
+/// Avatar animation state: walk/run phase and movement flags.
 #[derive(Resource, Default)]
 pub struct AvatarAnimation {
     pub phase: f32,
@@ -109,6 +115,7 @@ pub struct AvatarAnimation {
     pub is_sprinting: bool,
 }
 
+/// Fixed-step physics accumulator.
 #[derive(Resource, Default)]
 pub struct PhysicsClock {
     accumulator: f32,
@@ -147,6 +154,7 @@ impl Default for PlayerStats {
 }
 
 impl PlayerStats {
+    /// Updates stamina based on movement/sprint, returns current move speed.
     pub fn update(&mut self, is_moving: bool, sprint_requested: bool, delta_secs: f32) -> f32 {
         const SPRINT_COST_PER_SEC: f32 = 28.0;
         const STAMINA_RECOVERY_PER_SEC: f32 = 20.0;
@@ -196,6 +204,7 @@ pub fn spawn_player(mut commands: Commands) {
     ));
 }
 
+/// Controls camera (mouse look, zoom, FOV) and player movement/physics.
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
     time: Res<Time>,
@@ -311,6 +320,7 @@ pub fn control_camera(
     }
 }
 
+/// Animates avatar parts (legs, arms, torso bob) based on movement state.
 pub fn animate_avatar(
     anim: Res<AvatarAnimation>,
     look: Res<CameraLook>,
@@ -374,6 +384,7 @@ pub fn animate_avatar(
     }
 }
 
+/// Detects nearby interactables, handles E key for dialogue/interaction.
 pub fn detect_interactions(
     keys: Res<ButtonInput<KeyCode>>,
     physics: Res<PlayerPhysics>,
@@ -450,3 +461,5 @@ pub fn detect_interactions(
         active_interaction.active_dialogue = None;
     }
 }
+
+// Player: camera, movement, physics, animation, interactions, runes.

@@ -13,7 +13,7 @@ pub struct ModEntry {
     pub tags: Vec<String>,
 }
 
-/// Fetched mod registry contents.
+/// Fetched mod registry contents (resource).
 #[derive(Debug, Clone, Serialize, Deserialize, Resource)]
 pub struct ModsIndex {
     pub entries: Vec<ModEntry>,
@@ -32,6 +32,7 @@ impl Default for ModsIndex {
 impl ModsIndex {
     pub const REGISTRY_URL: &'static str = "https://mods.the-nineworlds.example/api/mods.json";
 
+    /// Fetches the mod registry from the remote URL.
     pub fn fetch(&mut self) {
         self.status = "fetching".to_string();
         let request = ureq::get(Self::REGISTRY_URL);
@@ -61,3 +62,5 @@ impl ModsIndex {
         }
     }
 }
+
+// Mod registry index: fetches and stores mod listings from remote API.

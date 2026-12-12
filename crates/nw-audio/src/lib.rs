@@ -1,11 +1,14 @@
-﻿use bevy::{audio::Volume, prelude::*};
+use bevy::{audio::Volume, prelude::*};
 use nw_core::GameSettings;
 
+/// Audio plugin: soundtrack + SFX message handling.
 pub struct NineWorldsAudioPlugin;
 
+/// Marker component for the looping background music entity.
 #[derive(Component)]
 pub struct BackgroundMusic;
 
+/// Message to play a one-shot sound effect.
 #[derive(Message, Debug, Clone)]
 pub struct PlaySfxMessage {
     pub asset_path: &'static str,
@@ -20,6 +23,7 @@ impl Plugin for NineWorldsAudioPlugin {
     }
 }
 
+/// Spawns the looping soundtrack if the asset exists.
 fn setup_soundtrack(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -48,6 +52,7 @@ fn setup_soundtrack(
     ));
 }
 
+/// Checks common paths for the soundtrack asset file.
 fn soundtrack_exists() -> bool {
     let mut candidates = Vec::new();
 
@@ -74,6 +79,7 @@ fn soundtrack_exists() -> bool {
     candidates.iter().any(|candidate| candidate.is_file())
 }
 
+/// Updates music volume when settings change.
 fn sync_music_volume(
     settings: Res<GameSettings>,
     mut music_sink: Query<&mut AudioSink, With<BackgroundMusic>>,
@@ -86,6 +92,7 @@ fn sync_music_volume(
     }
 }
 
+/// Handles PlaySfxMessage events, spawning one-shot audio with settings-based volume.
 fn handle_sfx_messages(
     mut commands: Commands,
     asset_server: Res<AssetServer>,

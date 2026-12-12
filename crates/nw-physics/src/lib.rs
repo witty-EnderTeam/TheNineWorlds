@@ -11,15 +11,15 @@ const PLAYER_RADIUS: f32 = 0.35;
 const PLAYER_CYLINDER_HALF_HEIGHT: f32 = 0.55;
 const PLAYER_GROUND_HEIGHT: f32 = PLAYER_RADIUS + PLAYER_CYLINDER_HALF_HEIGHT;
 
-/// Global gravity setting that can be modified by mods (stored as bits)
+/// Global gravity setting modifiable by mods (stored as bits for atomic access).
 static GLOBAL_GRAVITY: AtomicU32 = AtomicU32::new(9.81f32.to_bits());
 
-/// Returns the current global gravity value
+/// Returns the current global gravity value.
 pub fn global_gravity() -> f32 {
     f32::from_bits(GLOBAL_GRAVITY.load(Ordering::Relaxed))
 }
 
-/// Sets the global gravity value (used by mods)
+/// Sets the global gravity value (used by mods).
 pub fn set_global_gravity(gravity: f32) {
     GLOBAL_GRAVITY.store(gravity.to_bits(), Ordering::Relaxed);
 }

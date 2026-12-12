@@ -7,6 +7,7 @@ use mod_loader::ModLoaderPlugin;
 mod menus;
 mod states;
 
+/// Fixed physics tick rate: 240 Hz.
 pub const FIXED_TICK_HZ: f64 = 240.0;
 
 /// Tracks 240 TPS tick count and sub-tick intervals (e.g., 60 Hz and 20 Hz).
@@ -44,6 +45,7 @@ impl InterpolatedTransform {
     }
 }
 
+/// Locates the assets directory by checking common relative paths from CWD or executable.
 fn find_assets_dir() -> String {
     let mut candidates = Vec::new();
 
@@ -71,13 +73,14 @@ fn find_assets_dir() -> String {
     "assets".to_string()
 }
 
+/// Increments tick counter and marks 60Hz/20Hz sub-ticks (240 TPS / 4 = 60, /12 = 20).
 fn advance_tick_clock(mut clock: ResMut<TickClock>) {
     clock.tick = clock.tick.wrapping_add(1);
-    // At 240 TPS: every 4th tick = 60 Hz, every 12th tick = 20 Hz.
     clock.is_60hz_subtick = clock.tick % 4 == 0;
     clock.is_20hz_subtick = clock.tick % 12 == 0;
 }
 
+/// Interpolates entity transforms between fixed steps for smooth rendering.
 fn interpolate_transforms(
     fixed_time: Res<Time<Fixed>>,
     mut query: Query<(&mut Transform, &InterpolatedTransform)>,

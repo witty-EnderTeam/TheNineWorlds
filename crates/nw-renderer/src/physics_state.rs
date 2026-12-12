@@ -5,10 +5,12 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+    /// Time before rest animation resets.
 pub(crate) const REST_ANIMATION_RESET_SECONDS: f32 = 2.0;
 
+    /// Player respawn state (timer, position, hold tracking).
 #[derive(Resource)]
-pub struct PlayerRespawn{
+    pub struct PlayerRespawn {
     pub player_respawn_time: f32,
     pub player_respawn_position: Vec3,
     pub hold_duration_secs: f32,
@@ -26,9 +28,7 @@ impl Default for PlayerRespawn {
     }
 }
 
-
-
-
+    /// Wrapper for Jolt physics instance.
 #[derive(Resource)]
 pub struct PlayerPhysics(pub nw_physics::FirstPersonPhysics);
 
@@ -37,12 +37,13 @@ impl PlayerPhysics {
         Ok(Self(nw_physics::FirstPersonPhysics::new()?))
     }
 
-    /// Freezes the player in place (zero velocity).
+        /// Freezes the player in place (zero velocity).
     pub fn freeze(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         self.0.freeze()
     }
 }
 
+    /// Camera mode: first-person, third-person, or facing player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayerCameraMode {
     FirstPerson,
@@ -51,6 +52,7 @@ pub enum PlayerCameraMode {
 }
 
 impl PlayerCameraMode {
+        /// Cycles to the next camera mode (F5 key).
     pub fn next(self) -> Self {
         match self {
             Self::ThirdPerson => Self::FirstPerson,
@@ -60,6 +62,7 @@ impl PlayerCameraMode {
     }
 }
 
+    /// Camera look state: yaw, pitch, distance, mode, orbit offsets.
 #[derive(Resource)]
 pub struct CameraLook {
     pub yaw: f32,
@@ -106,6 +109,7 @@ mod tests {
     }
 }
 
+    /// Avatar animation state: phase, movement flags, idle timer.
 #[derive(Resource, Default)]
 pub struct AvatarAnimation {
     pub phase: f32,
@@ -116,6 +120,7 @@ pub struct AvatarAnimation {
     pub idle_duration_secs: f32,
 }
 
+    /// Fire light component for atmospheric flickering.
 #[derive(Component)]
 pub struct FireLight {
     pub base_illuminance: f32,
@@ -127,6 +132,7 @@ pub struct WorldNeedsReload {
     pub pending: Option<NineWorld>,
 }
 
+    /// Physics timing settings (target/min/max Hz), saved to physics.json.
 #[derive(Resource, Serialize, Deserialize, Clone)]
 pub struct PhysicsSettings {
     pub target_hz: f32,
@@ -144,6 +150,7 @@ impl Default for PhysicsSettings {
     }
 }
 
+    /// Returns path to physics.json next to the executable.
 pub fn get_settings_path() -> PathBuf {
     let mut path = env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
     path.pop();
@@ -176,7 +183,10 @@ impl PhysicsSettings {
     }
 }
 
+    /// Fixed-step physics accumulator.
 #[derive(Resource, Default)]
 pub struct PhysicsClock {
     pub accumulator: f32,
 }
+
+// Player respawn, camera modes, avatar animation, fire light, physics settings.

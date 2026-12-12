@@ -33,6 +33,7 @@ impl Default for GameSettings {
     }
 }
 
+/// Returns path to settings.json next to the executable.
 pub fn get_settings_path() -> PathBuf {
     let mut path = env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
     path.pop();
@@ -41,6 +42,7 @@ pub fn get_settings_path() -> PathBuf {
 }
 
 impl GameSettings {
+    /// Loads settings from disk or returns defaults.
     pub fn load_or_default() -> Self {
         let path = get_settings_path();
         if path.exists()
@@ -52,6 +54,7 @@ impl GameSettings {
         Self::default()
     }
 
+    /// Saves settings to disk.
     pub fn save(&self) {
         let path = get_settings_path();
         if let Some(parent) = path.parent() {
@@ -63,6 +66,7 @@ impl GameSettings {
     }
 }
 
+/// Physics timing settings (target/min/max Hz).
 #[derive(Resource, Serialize, Deserialize, Clone)]
 pub struct PhysicsSettings {
     pub target_hz: f32,
@@ -288,3 +292,5 @@ fn get_story_path() -> PathBuf {
     path.push("story_save.json");
     path
 }
+
+// Game settings, physics settings, save/load for game + story + multiplayer defaults.
