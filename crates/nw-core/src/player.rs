@@ -1,3 +1,5 @@
+#![allow(clippy::collapsible_if)]
+
 use crate::save::{GameSettings, PhysicsSettings};
 use crate::world::{
     ActiveInteraction, Interactable, InteractableKind, RuneDialogue, WorldNeedsReload, WorldState,
@@ -13,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::f32::consts::{FRAC_PI_2, PI};
 
-/// Player camera component for first-person view.
+/// Marker component kept for queries excluding the active camera entity.
 #[derive(Component)]
 pub struct PlayerCamera;
 
@@ -50,13 +52,12 @@ pub enum AvatarBone {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameControlSet;
 
-/// Plugin for spawning and managing the player character.
+/// Plugin for managing player physics, avatar animation, and interactions.
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player)
-            .init_resource::<CameraLook>()
+        app.init_resource::<CameraLook>()
             .init_resource::<PhysicsClock>()
             .init_resource::<AvatarAnimation>()
             .init_resource::<PlayerStats>()
@@ -64,10 +65,6 @@ impl Plugin for PlayerPlugin {
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
             .init_resource::<WorldNeedsReload>()
-            .insert_resource(
-                PlayerPhysics::new()
-                    .unwrap_or_else(|error| panic!("Failed to initialize player physics: {error}")),
-            )
             .insert_resource(PhysicsSettings::load_or_default())
             .add_systems(
                 Update,
@@ -195,16 +192,7 @@ impl RuneKnowledge {
     }
 }
 
-/// Spawns the player camera for the game.
-pub fn spawn_player(mut commands: Commands) {
-    commands.spawn((
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 3.6, 12.8).looking_at(Vec3::new(0.0, 1.2, 8.0), Vec3::Y),
-        PlayerCamera,
-    ));
-}
-
-/// Controls camera (mouse look, zoom, FOV) and player movement/physics.
+/// Updates look angles/zoom state and steps player movement/physics without spawning or moving a camera.
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
     time: Res<Time>,
@@ -217,27 +205,15 @@ pub fn control_camera(
     mut anim: ResMut<AvatarAnimation>,
     mut physics: ResMut<PlayerPhysics>,
     mut physics_clock: ResMut<PhysicsClock>,
-    mut camera: Query<(&mut Transform, &mut Projection), With<PlayerCamera>>,
     mut avatar_parts: Query<(&AvatarPart, &mut Transform), Without<PlayerCamera>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     const FIXED_STEP: f32 = 1.0 / 60.0;
 
-    let Ok((mut transform, mut projection)) = camera.single_mut() else {
-        return;
-    };
-
     let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
     look.yaw += mouse_motion.delta.x * sensitivity;
     look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-FRAC_PI_2, FRAC_PI_2);
     look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(2.4, 9.2);
-
-    if let Projection::Perspective(ref mut persp) = *projection {
-        let target_fov = settings.fov_degrees.to_radians();
-        if (persp.fov - target_fov).abs() > 0.002 {
-            persp.fov = target_fov;
-        }
-    }
 
     let forward = Vec3::new(look.yaw.sin(), 0.0, -look.yaw.cos());
     let right = Vec3::new(look.yaw.cos(), 0.0, look.yaw.sin());
@@ -306,12 +282,6 @@ pub fn control_camera(
                 part_transform.translation = player_position + facing * part.offset;
                 part_transform.rotation = facing;
             }
-
-            let camera_target = player_position + Vec3::new(0.0, 0.45, 0.0);
-            let camera_rotation = Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
-            transform.translation =
-                camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
-            transform.rotation = camera_rotation;
         }
         Err(error) => {
             error!("Could not read player position: {error}");
@@ -444,12 +414,29 @@ pub fn detect_interactions(
                     });
                 }
                 InteractableKind::YggdrasilPillar => {
+                    let first_visit = !knowledge.has_discovered("YggdrasilPillar");
+                    if first_visit {
+                        knowledge.discover("YggdrasilPillar");
+                    }
                     active_interaction.active_dialogue = Some(RuneDialogue {
                         rune_symbol: "ᛉ",
                         title: "Yggdrasil World Pillar",
                         poem_stanza: "I know an ash tree, Yggdrasil hight,\nlofty tree, smitten by a sore wound.\nFrom its roots rise the rivers, to its crown climb the winds,\nand in its branches dwell the nine worlds' birds.",
                         description: "The World Pillar of Yggdrasil binds the Nine Realms. Commune here to open the Traveler's Gate and journey across the roots and branches of the World Tree.",
                         kind: InteractableKind::YggdrasilPillar,
+                    });
+                }
+                InteractableKind::MythicFigure => {
+                    let first_visit = !knowledge.has_discovered("MythicFigure");
+                    if first_visit {
+                        knowledge.discover("MythicFigure");
+                    }
+                    active_interaction.active_dialogue = Some(RuneDialogue {
+                        rune_symbol: "⛨",
+                        title: "Ancient Statue",
+                        poem_stanza: "A weathered effigy stands eternal vigil,\nits features worn by ages of wind and rain.\nIt remembers what mortals have forgotten,\nand waits for one who seeks the old ways.",
+                        description: "An ancient statue of a forgotten hero. Commune to hear its silent wisdom.",
+                        kind: InteractableKind::MythicFigure,
                     });
                 }
                 _ => {}
@@ -462,4 +449,4 @@ pub fn detect_interactions(
     }
 }
 
-// Player: camera, movement, physics, animation, interactions, runes.
+// Player: movement, physics, animation, interactions, runes.

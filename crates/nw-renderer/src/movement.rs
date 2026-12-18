@@ -1,7 +1,11 @@
+#![allow(clippy::type_complexity)]
+
 use crate::physics_state::{
-    AvatarAnimation, CameraLook, FireLight, PhysicsClock, PlayerCameraMode, PlayerPhysics, PlayerRespawn,
-    REST_ANIMATION_RESET_SECONDS,
+    AvatarAnimation, CameraLook, FireLight, MovementModifiers, PhysicsClock, PlayerCameraMode,
+    PlayerPhysics, PlayerRespawn, REST_ANIMATION_RESET_SECONDS,
 };
+#[cfg(debug_assertions)]
+use crate::physics_state::{GodmodeFlight, godmode_enabled};
 use crate::scene::{PlayerModelPart, PlayerModelRoot};
 use bevy::{
     app::AppExit,
@@ -10,24 +14,48 @@ use bevy::{
     prelude::*,
 };
 use nw_core::{
-    ActiveInteraction, GameSettings, Interactable, InteractableKind, PlayerCamera, PlayerStats,
-    RuneDialogue, RuneKnowledge,
+    ActiveInteraction, ChatState, GameSettings, GameState, Interactable, InteractableKind,
+    ModDisabled, PlayerCamera, PlayerStats, RuneDialogue, RuneKnowledge, WorldState,
 };
+use nw_physics::PLAYER_GROUND_HEIGHT;
 use std::f32::consts::{FRAC_PI_2, PI};
+
+const DOUBLE_TAP_WINDOW_SECS: f32 = 0.28;
+const FLY_SPEED: f32 = 8.5;
+const CROUCH_SPEED_FACTOR: f32 = 0.55;
+const CROUCH_EYE_OFFSET: f32 = 0.18;
+const STAND_EYE_OFFSET: f32 = 0.45;
+const MAX_PHYSICS_SUBSTEPS_PER_FRAME: u32 = 4;
 
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
-    time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse_buttons: Res<ButtonInput<MouseButton>>,
-    mouse_motion: Res<AccumulatedMouseMotion>,
-    mouse_scroll: Res<AccumulatedMouseScroll>,
-    settings: Res<GameSettings>,
-    mut stats: ResMut<PlayerStats>,
-    mut look: ResMut<CameraLook>,
-    mut anim: ResMut<AvatarAnimation>,
-    mut physics: ResMut<PlayerPhysics>,
-    mut physics_clock: ResMut<PhysicsClock>,
+    (time, keys, mouse_buttons, mouse_motion, mouse_scroll, settings, chat): (
+        Res<Time>,
+        Res<ButtonInput<KeyCode>>,
+        Res<ButtonInput<MouseButton>>,
+        Res<AccumulatedMouseMotion>,
+        Res<AccumulatedMouseScroll>,
+        Res<GameSettings>,
+        Res<ChatState>,
+    ),
+    (
+        mut stats,
+        mut world_state,
+        mut look,
+        mut anim,
+        mut modifiers,
+        mut physics,
+        mut physics_clock,
+    ): (
+        ResMut<PlayerStats>,
+        ResMut<WorldState>,
+        ResMut<CameraLook>,
+        ResMut<AvatarAnimation>,
+        ResMut<MovementModifiers>,
+        ResMut<PlayerPhysics>,
+        ResMut<PhysicsClock>,
+    ),
+    #[cfg(debug_assertions)] mut godmode_flight: ResMut<GodmodeFlight>,
     mut camera: Query<(&mut Transform, &mut Projection), With<PlayerCamera>>,
     camera_obstacles: Query<
         (&Aabb, &GlobalTransform),
@@ -38,13 +66,22 @@ pub fn control_camera(
             Without<PlayerModelPart>,
         ),
     >,
+    game_state: Res<State<GameState>>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    // Don't update camera when in menus or paused
+    if !matches!(
+        game_state.get(),
+        GameState::Singleplayer | GameState::InGameMultiplayer
+    ) {
+        return;
+    }
     const FIXED_STEP: f32 = 1.0 / 60.0;
     const CAMERA_RETURN_SPEED: f32 = 9.0;
 
     let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
-    let delta_secs = time.delta_secs().min(0.1);
+    let delta_secs = time.delta_secs().min(0.05);
+    let movement_blocked = chat.blocks_movement();
 
     if keys.just_pressed(KeyCode::F5) {
         look.mode = look.mode.next();
@@ -102,98 +139,247 @@ pub fn control_camera(
     let forward = Vec3::new(look.yaw.sin(), 0.0, -look.yaw.cos());
     let right = Vec3::new(look.yaw.cos(), 0.0, look.yaw.sin());
     let mut movement = Vec3::ZERO;
+    #[cfg(debug_assertions)]
+    let mut vertical_fly = 0.0_f32;
+    #[cfg(not(debug_assertions))]
+    let vertical_fly = 0.0_f32;
 
-    if keys.pressed(KeyCode::KeyW) {
-        movement += forward;
-    }
-    if keys.pressed(KeyCode::KeyS) {
-        movement -= forward;
-    }
-    if keys.pressed(KeyCode::KeyD) {
-        movement += right;
-    }
-    if keys.pressed(KeyCode::KeyA) {
-        movement -= right;
+    modifiers.w_tap_timer = (modifiers.w_tap_timer + delta_secs).min(10.0);
+
+    #[cfg(debug_assertions)]
+    {
+        godmode_flight.fly_space_tap_timer =
+            (godmode_flight.fly_space_tap_timer + delta_secs).min(10.0);
     }
 
-    let is_moving = movement != Vec3::ZERO;
-    let mut is_airborne = match physics.0.is_grounded() {
-        Ok(grounded) => !grounded,
-        Err(error) => {
-            error!("Could not check whether player is grounded: {error}");
-            exit.write(AppExit::error());
-            return;
+    if !movement_blocked {
+        if keys.just_pressed(KeyCode::KeyW) {
+            if modifiers.w_tap_timer <= DOUBLE_TAP_WINDOW_SECS {
+                modifiers.double_tap_sprint = true;
+            }
+            modifiers.w_tap_timer = 0.0;
         }
-    };
+        if !keys.pressed(KeyCode::KeyW) {
+            modifiers.double_tap_sprint = false;
+        }
 
-    if keys.just_pressed(KeyCode::Space) {
-        match physics.0.jump() {
-            Ok(jumped) => is_airborne |= jumped,
+        if keys.pressed(KeyCode::KeyW) {
+            movement += forward;
+        }
+        if keys.pressed(KeyCode::KeyS) {
+            movement -= forward;
+        }
+        if keys.pressed(KeyCode::KeyD) {
+            movement += right;
+        }
+        if keys.pressed(KeyCode::KeyA) {
+            movement -= right;
+        }
+    } else {
+        modifiers.double_tap_sprint = false;
+        modifiers.is_crouching = false;
+    }
+
+    #[cfg(debug_assertions)]
+    let mut flying = godmode_enabled() && godmode_flight.flying;
+    #[cfg(not(debug_assertions))]
+    let flying = false;
+
+    let grounded = if flying {
+        false
+    } else {
+        match physics.0.is_grounded() {
+            Ok(grounded) => grounded,
             Err(error) => {
-                error!("Could not jump: {error}");
+                error!("Could not check whether player is grounded: {error}");
                 exit.write(AppExit::error());
                 return;
             }
         }
+    };
+    let mut is_airborne = !grounded;
+
+    if !movement_blocked {
+        let shift_held = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+        modifiers.is_crouching = shift_held && grounded && !flying;
+
+        #[cfg(debug_assertions)]
+        if godmode_enabled() {
+            if keys.just_pressed(KeyCode::Space) {
+                if godmode_flight.flying {
+                    if godmode_flight.fly_space_tap_timer <= DOUBLE_TAP_WINDOW_SECS {
+                        if let Err(error) = set_fly_mode(&mut physics, &mut godmode_flight, false) {
+                            error!("Could not exit fly mode: {error}");
+                            exit.write(AppExit::error());
+                            return;
+                        }
+                        flying = false;
+                    } else {
+                        godmode_flight.fly_space_tap_timer = 0.0;
+                    }
+                } else if is_airborne {
+                    if let Err(error) = set_fly_mode(&mut physics, &mut godmode_flight, true) {
+                        error!("Could not enter fly mode: {error}");
+                        exit.write(AppExit::error());
+                        return;
+                    }
+                    flying = true;
+                    is_airborne = false;
+                } else {
+                    match physics.0.jump() {
+                        Ok(jumped) => is_airborne |= jumped,
+                        Err(error) => {
+                            error!("Could not jump: {error}");
+                            exit.write(AppExit::error());
+                            return;
+                        }
+                    }
+                }
+            }
+
+            if godmode_flight.flying {
+                if keys.pressed(KeyCode::Space) {
+                    vertical_fly += FLY_SPEED;
+                }
+                if shift_held {
+                    vertical_fly -= FLY_SPEED;
+                }
+            }
+        } else if keys.just_pressed(KeyCode::Space) {
+            match physics.0.jump() {
+                Ok(jumped) => is_airborne |= jumped,
+                Err(error) => {
+                    error!("Could not jump: {error}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+            }
+        }
+
+        #[cfg(not(debug_assertions))]
+        if keys.just_pressed(KeyCode::Space) {
+            match physics.0.jump() {
+                Ok(jumped) => is_airborne |= jumped,
+                Err(error) => {
+                    error!("Could not jump: {error}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+            }
+        }
     }
 
-    let sprint_requested = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    let speed = movement_speed(
+    let ctrl_sprint = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    let sprint_requested = !movement_blocked
+        && !modifiers.is_crouching
+        && (ctrl_sprint || modifiers.double_tap_sprint);
+    let mut speed = movement_speed(
         &mut stats,
-        is_moving,
+        movement != Vec3::ZERO,
         sprint_requested,
-        is_airborne,
-        time.delta_secs(),
+        is_airborne && !flying,
+        delta_secs,
     );
+    if modifiers.is_crouching {
+        speed *= CROUCH_SPEED_FACTOR;
+        stats.is_sprinting = false;
+    }
+    if flying {
+        speed = FLY_SPEED;
+        if sprint_requested {
+            speed *= 2.0;
+            stats.is_sprinting = true;
+        } else {
+            stats.is_sprinting = false;
+        }
+    }
 
-    anim.is_moving = is_moving;
-    anim.is_moving_backwards = is_moving && movement.dot(forward) < -0.001;
+    #[cfg(debug_assertions)]
+    let is_moving = movement != Vec3::ZERO || (flying && vertical_fly.abs() > 0.001);
+    #[cfg(not(debug_assertions))]
+    let is_moving = movement != Vec3::ZERO;
+    anim.is_moving = movement != Vec3::ZERO;
+    anim.is_moving_backwards = movement != Vec3::ZERO && movement.dot(forward) < -0.001;
     anim.is_sprinting = stats.is_sprinting;
-    anim.is_airborne = is_airborne;
-    anim.idle_duration_secs = if is_moving || is_airborne {
+    anim.is_airborne = is_airborne || flying;
+    anim.idle_duration_secs = if is_moving || is_airborne || flying {
         0.0
     } else {
-        (anim.idle_duration_secs + time.delta_secs()).min(REST_ANIMATION_RESET_SECONDS)
+        (anim.idle_duration_secs + delta_secs).min(REST_ANIMATION_RESET_SECONDS)
     };
-    if is_moving {
-        let stride_speed = if is_airborne {
+    if movement != Vec3::ZERO {
+        let stride_speed = if is_airborne || flying {
             3.5
         } else if stats.is_sprinting {
             11.5
+        } else if modifiers.is_crouching {
+            4.5
         } else {
             7.0
         };
-        anim.phase = (anim.phase + time.delta_secs() * stride_speed) % (2.0 * PI);
-        movement = movement.normalize() * speed;
+        anim.phase = (anim.phase + delta_secs * stride_speed) % (2.0 * PI);
     } else {
-        anim.phase = (anim.phase + time.delta_secs() * 2.2) % (2.0 * PI);
+        anim.phase = (anim.phase + delta_secs * 2.2) % (2.0 * PI);
     }
 
-    if let Err(error) = physics
-        .0
-        .set_horizontal_velocity(Vec3::new(movement.x, movement.y, movement.z))
-    {
+    let velocity_to_apply = if movement != Vec3::ZERO {
+        movement.normalize() * speed
+    } else {
+        Vec3::ZERO
+    };
+
+    if flying {
+        if let Err(error) = physics.0.set_velocity(Vec3::new(
+            velocity_to_apply.x,
+            vertical_fly,
+            velocity_to_apply.z,
+        )) {
+            error!("Could not set fly velocity: {error}");
+            exit.write(AppExit::error());
+            return;
+        }
+    } else if let Err(error) = physics.0.set_horizontal_velocity(Vec3::new(
+        velocity_to_apply.x,
+        velocity_to_apply.y,
+        velocity_to_apply.z,
+    )) {
         error!("Could not set player velocity: {error}");
         exit.write(AppExit::error());
         return;
     }
 
-    physics_clock.accumulator += time.delta_secs().min(0.1);
-    while physics_clock.accumulator >= FIXED_STEP {
+    physics_clock.accumulator = (physics_clock.accumulator + delta_secs).min(FIXED_STEP * 3.0);
+    let mut substeps = 0;
+    while physics_clock.accumulator >= FIXED_STEP && substeps < MAX_PHYSICS_SUBSTEPS_PER_FRAME {
         if let Err(error) = physics.0.step(FIXED_STEP) {
             error!("Could not step player physics: {error}");
             exit.write(AppExit::error());
             return;
         }
         physics_clock.accumulator -= FIXED_STEP;
+        substeps += 1;
     }
+    if substeps == MAX_PHYSICS_SUBSTEPS_PER_FRAME {
+        physics_clock.accumulator = physics_clock.accumulator.min(FIXED_STEP);
+    }
+
+    let eye_offset = if modifiers.is_crouching {
+        CROUCH_EYE_OFFSET
+    } else {
+        STAND_EYE_OFFSET
+    };
 
     match physics.0.player_position() {
         Ok(position) => {
             let player_position = Vec3::from_array(position.to_array());
+            if !player_position.is_finite() {
+                return;
+            }
+            world_state.player_position.position = player_position.to_array();
+            world_state.remember_position(player_position);
             match look.mode {
                 PlayerCameraMode::FirstPerson => {
-                    transform.translation = player_position + Vec3::new(0.0, 0.45, 0.0);
+                    transform.translation = player_position + Vec3::new(0.0, eye_offset, 0.0);
                     transform.rotation =
                         Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
                 }
@@ -203,12 +389,12 @@ pub fn control_camera(
                     } else {
                         PI - look.yaw
                     };
-                    let camera_yaw = base_yaw + look.orbit_yaw;
+                    let camera_yaw = base_yaw - look.orbit_yaw;
                     let camera_pitch =
                         (-look.camera_pitch - look.orbit_pitch).clamp(-FRAC_PI_2, FRAC_PI_2);
                     let camera_rotation =
                         Quat::from_euler(EulerRot::YXZ, camera_yaw, camera_pitch, 0.0);
-                    let camera_target = player_position + Vec3::new(0.0, 0.45, 0.0);
+                    let camera_target = player_position + Vec3::new(0.0, eye_offset, 0.0);
                     let desired_position =
                         camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
                     let camera_delta = desired_position - camera_target;
@@ -248,18 +434,38 @@ pub fn control_camera(
     }
 }
 
+#[cfg(debug_assertions)]
+fn set_fly_mode(
+    physics: &mut PlayerPhysics,
+    flight: &mut GodmodeFlight,
+    flying: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    physics
+        .0
+        .set_gravity_factor(if flying { 0.0 } else { 1.0 })?;
+    if flying {
+        // Kill residual fall/jump velocity when entering fly mode.
+        physics.0.set_velocity(Vec3::ZERO)?;
+    }
+    flight.flying = flying;
+    flight.fly_space_tap_timer = f32::MAX;
+    Ok(())
+}
+
 pub fn animate_avatar(
     look: Res<CameraLook>,
-    physics: Res<PlayerPhysics>,
+    world_state: Res<WorldState>,
     mut model: Query<(&mut Transform, &mut Visibility), With<PlayerModelRoot>>,
 ) {
-    let Ok(position) = physics.0.player_position() else {
-        return;
+    let player_position = world_state.player_position.as_vec3();
+    let yaw = match look.mode {
+        PlayerCameraMode::FirstPerson => -look.yaw,
+        PlayerCameraMode::ThirdPerson => PI - look.yaw,
+        PlayerCameraMode::FacingPlayer => PI - look.yaw,
     };
-    let player_position = Vec3::from_array(position.to_array());
-    let facing = Quat::from_rotation_y(PI - look.yaw);
+    let facing = Quat::from_rotation_y(yaw);
     for (mut transform, mut visibility) in &mut model {
-        transform.translation = player_position - Vec3::Y * 0.9;
+        transform.translation = player_position;
         transform.rotation = facing;
         *visibility = if look.mode == PlayerCameraMode::FirstPerson {
             Visibility::Hidden
@@ -312,14 +518,21 @@ pub fn flicker_fire_light(time: Res<Time>, mut lights: Query<(&FireLight, &mut P
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn detect_interactions(
     keys: Res<ButtonInput<KeyCode>>,
+    chat: Res<ChatState>,
     physics: Res<PlayerPhysics>,
-    interactables: Query<(Entity, &Interactable, &Transform)>,
+    interactables: Query<(Entity, &Interactable, &Transform), Without<ModDisabled>>,
     mut active_interaction: ResMut<ActiveInteraction>,
     mut stats: ResMut<PlayerStats>,
     mut knowledge: ResMut<RuneKnowledge>,
+    world_state: Res<WorldState>,
 ) {
+    if chat.blocks_movement() {
+        return;
+    }
+
     let Ok(player_pos) = physics.0.player_position() else {
         return;
     };
@@ -344,8 +557,13 @@ pub fn detect_interactions(
     active_interaction.nearby = closest;
 
     if keys.just_pressed(KeyCode::KeyE) {
-        if active_interaction.active_dialogue.is_some() {
-            active_interaction.active_dialogue = None;
+        if active_interaction.active_dialogue.is_some()
+            && active_interaction
+                .active_dialogue
+                .as_ref()
+                .is_some_and(|d| d.kind != InteractableKind::MythicFigure)
+        {
+            active_interaction.close_dialogue();
         } else if let Some((_, kind, _, _)) = active_interaction.nearby {
             match kind {
                 InteractableKind::RunestoneDagaz => {
@@ -379,13 +597,17 @@ pub fn detect_interactions(
                         kind: InteractableKind::YggdrasilPillar,
                     });
                 }
+                InteractableKind::MythicFigure => {
+                    let lore = world_state.player_position.world.figure_lore();
+                    active_interaction.interact_with_figure(lore);
+                }
                 _ => {}
             }
         }
     }
 
     if keys.just_pressed(KeyCode::Escape) && active_interaction.active_dialogue.is_some() {
-        active_interaction.active_dialogue = None;
+        active_interaction.close_dialogue();
     }
 }
 
@@ -412,7 +634,7 @@ pub fn handle_respawn(
     }
 
     // Respawn position is the player's feet; teleport expects the capsule center.
-    let target = respawn.player_respawn_position + Vec3::Y * 0.9;
+    let target = respawn.player_respawn_position + Vec3::Y * PLAYER_GROUND_HEIGHT;
     if let Err(error) = physics.0.teleport(target) {
         error!("Could not respawn player: {error}");
         exit.write(AppExit::error());

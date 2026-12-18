@@ -5,9 +5,12 @@ edition.workspace = true
 
 [dependencies]
 bevy = { workspace = true, features = ["dynamic_linking", "bevy_ui"] }
+nw-mod-api = { path = "../nw-mod-api" }
+nw-core = { path = "../nw-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-zip = "0.6"
-anyhow = "1.0"
-libloading = "0.8"
-dirs = "5.0"
+toml = { workspace = true }
+anyhow = { workspace = true }
+libloading = { workspace = true }
+dirs = { workspace = true }
+stabby = { workspace = true }

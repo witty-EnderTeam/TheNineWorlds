@@ -10,6 +10,9 @@ Cargo uses its standard `target/` build directory. The game executable and
 runtime assets are in `target/debug/` after `cargo build`, or
 `target/release/` after `cargo build -r`.
 
+Mod projects build into their own `<mod>/target/` directory through the
+`mjod build` CLI command.
+
 ## Controls
 
 - **F5** cycles between first-person, third-person, and front-facing camera views.

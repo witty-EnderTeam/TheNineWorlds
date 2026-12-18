@@ -1,0 +1,6 @@
+name = "RemoveWorldPillar"
+version = "0.1.0"
+author = "The Nine Worlds"
+description = "Hides only the Yggdrasil world pillar."
+entry_point = "stabby_mod_entry"
+api_version = 2

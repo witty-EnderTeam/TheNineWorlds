@@ -1,4 +1,5 @@
 #![allow(deprecated)]
+#![allow(clippy::collapsible_if)]
 
 use super::{
     BackToModListButton, CloseModMenuButton, CloseModSettingsButton, ModMenuOverlay,
@@ -96,7 +97,12 @@ pub fn close_mod_settings_system(
 
 pub fn mod_setting_slider_system(
     interactions: Query<
-        (&Interaction, &ModSettingSlider, &ComputedNode, &UiGlobalTransform),
+        (
+            &Interaction,
+            &ModSettingSlider,
+            &ComputedNode,
+            &UiGlobalTransform,
+        ),
         Changed<Interaction>,
     >,
     windows: Query<&Window>,
@@ -117,8 +123,7 @@ pub fn mod_setting_slider_system(
             let left_x = center_x - size * 0.5;
             let t = ((cursor_pos.x - left_x) / size).clamp(0.0, 1.0) as f64;
             let raw = slider.min + t * (slider.max - slider.min);
-            let stepped =
-                ((raw / slider.step).round() * slider.step).clamp(slider.min, slider.max);
+            let stepped = ((raw / slider.step).round() * slider.step).clamp(slider.min, slider.max);
 
             if let Some(number) = serde_json::Number::from_f64(stepped) {
                 if mod_manager

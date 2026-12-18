@@ -1,5 +1,7 @@
+#![allow(clippy::collapsible_if)]
+
 use crate::player::PlayerStats;
-use crate::world::NineWorld;
+use crate::world::{NineWorld, PlayerPosition};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -191,17 +193,71 @@ impl SaveFile {
 }
 
 /// Story mode save file (chapter-based progression).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct StorySave {
     pub current_chapter: u32,
     pub completed_chapters: Vec<u32>,
-    pub current_world: NineWorld,
-    pub player_position: [f32; 3],
+    pub player_position: PlayerPosition,
     pub player_stats: PlayerStatsSave,
     pub rune_knowledge: Vec<String>,
     pub chapter_progress: ChapterProgress,
     pub playtime_seconds: f32,
     pub last_checkpoint: Option<Checkpoint>,
+}
+
+impl<'de> Deserialize<'de> for StorySave {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum SavedPosition {
+            Combined(PlayerPosition),
+            Coordinates([f32; 3]),
+        }
+
+        impl Default for SavedPosition {
+            fn default() -> Self {
+                Self::Coordinates([0.0; 3])
+            }
+        }
+
+        #[derive(Deserialize)]
+        struct SavedStory {
+            current_chapter: u32,
+            completed_chapters: Vec<u32>,
+            #[serde(default)]
+            current_world: NineWorld,
+            #[serde(default)]
+            player_position: SavedPosition,
+            player_stats: PlayerStatsSave,
+            rune_knowledge: Vec<String>,
+            chapter_progress: ChapterProgress,
+            playtime_seconds: f32,
+            last_checkpoint: Option<Checkpoint>,
+        }
+
+        let saved = SavedStory::deserialize(deserializer)?;
+        let player_position = match saved.player_position {
+            SavedPosition::Combined(position) => position,
+            SavedPosition::Coordinates(position) => PlayerPosition {
+                world: saved.current_world,
+                position,
+            },
+        };
+
+        Ok(Self {
+            current_chapter: saved.current_chapter,
+            completed_chapters: saved.completed_chapters,
+            player_position,
+            player_stats: saved.player_stats,
+            rune_knowledge: saved.rune_knowledge,
+            chapter_progress: saved.chapter_progress,
+            playtime_seconds: saved.playtime_seconds,
+            last_checkpoint: saved.last_checkpoint,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -294,3 +350,75 @@ fn get_story_path() -> PathBuf {
 }
 
 // Game settings, physics settings, save/load for game + story + multiplayer defaults.
+
+#[cfg(test)]
+mod tests {
+    use super::StorySave;
+    use crate::world::{NineWorld, PlayerPosition};
+
+    fn story_json(player_position: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "current_chapter": 2,
+            "completed_chapters": [1],
+            "player_position": player_position,
+            "player_stats": {
+                "health": 80.0,
+                "max_health": 100.0,
+                "stamina": 60.0,
+                "max_stamina": 100.0,
+                "blessing": null
+            },
+            "rune_knowledge": [],
+            "chapter_progress": {
+                "objectives_completed": [],
+                "secrets_found": [],
+                "collectibles": [],
+                "boss_defeated": false
+            },
+            "playtime_seconds": 10.0,
+            "last_checkpoint": null
+        })
+    }
+
+    #[test]
+    fn story_save_reads_legacy_world_and_coordinate_fields() {
+        let mut saved = story_json(serde_json::json!([2.0, 0.9, 4.0]));
+        saved["current_world"] = serde_json::json!("Asgard");
+
+        let story: StorySave =
+            serde_json::from_value(saved).expect("deserialize legacy story save");
+
+        assert_eq!(
+            story.player_position,
+            PlayerPosition {
+                world: NineWorld::Asgard,
+                position: [2.0, 0.9, 4.0],
+            }
+        );
+    }
+
+    #[test]
+    fn story_save_writes_combined_world_position() {
+        let mut saved = story_json(serde_json::json!({
+            "world": "Helheim",
+            "position": [-3.0, 0.9, 11.0]
+        }));
+        saved
+            .as_object_mut()
+            .expect("story object")
+            .remove("current_world");
+
+        let story: StorySave =
+            serde_json::from_value(saved).expect("deserialize combined story save");
+        let serialized = serde_json::to_value(story).expect("serialize story save");
+
+        assert_eq!(serialized["player_position"]["world"], "Helheim");
+        let coordinates = serialized["player_position"]["position"]
+            .as_array()
+            .expect("position array");
+        assert_eq!(coordinates[0], -3.0);
+        assert!((coordinates[1].as_f64().expect("y coordinate") - 0.9).abs() < 1e-6);
+        assert_eq!(coordinates[2], 11.0);
+        assert!(serialized.get("current_world").is_none());
+    }
+}

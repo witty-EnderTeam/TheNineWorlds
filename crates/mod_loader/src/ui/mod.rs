@@ -136,8 +136,8 @@ fn spawn_mod_list_overlay(commands: &mut Commands, mod_manager: &ModManager) {
                     ));
 
                     for mod_info in &mod_manager.available_mods {
-                        let is_enabled =
-                            mod_manager.loaded_mods.contains_key(&mod_info.name) || mod_info.enabled;
+                        let is_enabled = mod_manager.loaded_mods.contains_key(&mod_info.name)
+                            || mod_info.enabled;
 
                         panel
                             .spawn((
@@ -162,35 +162,35 @@ fn spawn_mod_list_overlay(commands: &mut Commands, mod_manager: &ModManager) {
                                     flex_grow: 1.0,
                                     ..default()
                                 },))
-                                .with_children(|meta| {
-                                    meta.spawn((
-                                        Text::new(mod_info.name.clone()),
-                                        TextFont {
-                                            font_size: FontSize::Px(18.0),
-                                            ..default()
-                                        },
-                                        TextColor(Color::WHITE),
-                                    ));
-                                    meta.spawn((
-                                        Text::new(format!(
-                                            "v{} by {}",
-                                            mod_info.version, mod_info.author
-                                        )),
-                                        TextFont {
-                                            font_size: FontSize::Px(12.0),
-                                            ..default()
-                                        },
-                                        TextColor(Color::srgb(0.7, 0.7, 0.8)),
-                                    ));
-                                    meta.spawn((
-                                        Text::new(mod_info.description.clone()),
-                                        TextFont {
-                                            font_size: FontSize::Px(12.0),
-                                            ..default()
-                                        },
-                                        TextColor(Color::srgb(0.6, 0.6, 0.7)),
-                                    ));
-                                });
+                                    .with_children(|meta| {
+                                        meta.spawn((
+                                            Text::new(mod_info.name.clone()),
+                                            TextFont {
+                                                font_size: FontSize::Px(18.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::WHITE),
+                                        ));
+                                        meta.spawn((
+                                            Text::new(format!(
+                                                "v{} by {}",
+                                                mod_info.version, mod_info.author
+                                            )),
+                                            TextFont {
+                                                font_size: FontSize::Px(12.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::srgb(0.7, 0.7, 0.8)),
+                                        ));
+                                        meta.spawn((
+                                            Text::new(mod_info.description.clone()),
+                                            TextFont {
+                                                font_size: FontSize::Px(12.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::srgb(0.6, 0.6, 0.7)),
+                                        ));
+                                    });
 
                                 let toggle_label = if is_enabled { "Disable" } else { "Enable" };
                                 row.spawn((
@@ -268,12 +268,12 @@ fn spawn_mod_list_overlay(commands: &mut Commands, mod_manager: &ModManager) {
         });
 }
 
-fn spawn_settings_overlay(
-    commands: &mut Commands,
-    mod_manager: &ModManager,
-    mod_name: &str,
-) {
-    let Some(mod_info) = mod_manager.available_mods.iter().find(|m| m.name == mod_name) else {
+fn spawn_settings_overlay(commands: &mut Commands, mod_manager: &ModManager, mod_name: &str) {
+    let Some(mod_info) = mod_manager
+        .available_mods
+        .iter()
+        .find(|m| m.name == mod_name)
+    else {
         return;
     };
 
@@ -379,10 +379,8 @@ fn spawn_settings_overlay(
                             });
                     }
 
-                    let loaded_settings = mod_manager
-                        .loaded_mods
-                        .get(mod_name)
-                        .map(|m| &m.settings);
+                    let loaded_settings =
+                        mod_manager.loaded_mods.get(mod_name).map(|m| &m.settings);
 
                     for setting in &mod_info.settings {
                         let current_value = loaded_settings
@@ -403,24 +401,24 @@ fn spawn_settings_overlay(
                                     margin: UiRect::bottom(Val::Px(5.0)),
                                     ..default()
                                 },))
-                                .with_children(|top| {
-                                    top.spawn((
-                                        Text::new(setting.name.clone()),
-                                        TextFont {
-                                            font_size: FontSize::Px(14.0),
-                                            ..default()
-                                        },
-                                        TextColor(Color::WHITE),
-                                    ));
-                                    top.spawn((
-                                        Text::new(current_value.to_string()),
-                                        TextFont {
-                                            font_size: FontSize::Px(14.0),
-                                            ..default()
-                                        },
-                                        TextColor(Color::srgb(0.8, 0.8, 0.9)),
-                                    ));
-                                });
+                                    .with_children(|top| {
+                                        top.spawn((
+                                            Text::new(setting.name.clone()),
+                                            TextFont {
+                                                font_size: FontSize::Px(14.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::WHITE),
+                                        ));
+                                        top.spawn((
+                                            Text::new(current_value.to_string()),
+                                            TextFont {
+                                                font_size: FontSize::Px(14.0),
+                                                ..default()
+                                            },
+                                            TextColor(Color::srgb(0.8, 0.8, 0.9)),
+                                        ));
+                                    });
 
                                 row.spawn((
                                     Text::new(setting.description.clone()),

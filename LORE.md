@@ -186,7 +186,7 @@ Fallen World State: The silent ruins of your settlement, the fate of your home r
 - Creatures of Yggdrasil: eagle (unnamed), squirrel **Ratatoskr**, stag herd **Dáinn, Dvalinn, Duneyrr, Duraþrór**, and dragon **Níðhöggr** gnawing the roots
 
 ### The Nine Worlds (Níu Heimar)
-Scholars agree on the following realms, though the original texts never list them explicitly:
+TNW uses the following nine as its working roster. Medieval sources refer to nine worlds but do not provide one definitive, consistent list; this roster is a setting decision.
 | World | Inhabitants/Notes |
 |---|---|
 | **Ásgarðr** | Home of the Æsir gods; contains Valhöll, Gladsheim, Iðavöllr |
@@ -225,7 +225,7 @@ Scholars agree on the following realms, though the original texts never list the
 - **Hel** – cold, misty underworld for those who die of old age, illness, or without honour
 
 ### Magic & Esoterica
-- **Runes** – 24-letter Elder Futhark; used for binding, protection, divination
+- **Runes** – Viking Age Scandinavia used the 16-rune Younger Futhark; the 24-rune Elder Futhark is earlier. Literary sources associate runes with magic, but do not provide a universal spellbook.
 - **Seiðr** – shamanic sorcery taught by Freyja; primarily practiced by women, but Óðinn also uses it
 - **Galdr** – chant-based incantations for healing, protection, or influencing the environment
 - **Gleipnir** – magical ribbon that bound Fenrir
@@ -233,5 +233,566 @@ Scholars agree on the following realms, though the original texts never list the
 ### Sources & References
 - **Prose Edda (Gylfaginning)**: Snorri Sturluson (Internet Sacred Text Archive / VSNR)
 - **Poetic Edda (Völuspá, Grímnismál)**: Codex Regius (Henry Adams Bellows translation, 1923)
-- **Landnámabók & Sagas**: Íslendingasögur (Landvættir, draugar, fylgjur)
+- **Landnámabók & Sagas**: Íslendingasögur (Landvættir, draugar, fylgjur); *Heimskringla* (including *Ynglinga saga*)
 - **Scholarship**: Rudolf Simek (*Dictionary of Northern Mythology*), John Lindow (*Norse Mythology*), Hilda Ellis Davidson (*The Road to Hel*)
+
+---
+
+## Appendix B: Additive Mythology Expansion (Proposed Canon Text)
+
+This appendix expands Sections 2–9 without replacing the existing premise.
+Each item distinguishes medieval source material from game-facing
+interpretation:
+
+- **Eddic / Prose Edda attestation** means the figure or episode appears in a
+  named medieval text. It does not mean every surviving account agrees.
+- **Historical / archaeological context** describes evidence for life in the
+  Viking Age; it is not proof that a myth or rite was uniform everywhere.
+- **TNW synthesis** identifies an original bridge, map, or mechanic created
+  for this game.
+- **Open question** identifies a subject for which the surviving record is
+  fragmentary, contradictory, or too late to support one definitive answer.
+
+The Eddas were written down in medieval Iceland after conversion to
+Christianity and preserve older material through literary works, not a
+single uniform scripture. Treat them as several witnesses to a tradition.
+Preserve disagreements between sources rather than making every account
+simultaneously literal.
+
+### B.1 Add to Section 2: Divine Kin, Bargains, and Mythic Episodes
+
+#### Gods beyond the central cast
+
+**Frigg** is Óðinn's wife and Baldr's mother. In *Baldrs draumar* and
+Snorri's account, foreknowledge and the attempt to protect Baldr fail to
+prevent his death. **Sif**, Þórr's wife, is at the center of the story of
+her cut hair: Loki's mischief forces him to obtain a replacement from the
+dwarves, along with other treasures. These stories give the divine household
+its own obligations and vulnerabilities; neither goddess should be reduced
+to a quest reward or a single gameplay "domain."
+
+**Iðunn** keeps the apples that sustain the gods' youth in Snorri's
+*Skáldskaparmál*. The giant Þjazi compels Loki to lure her from Ásgarðr, then
+carries her away in eagle form. As the gods age, Loki must retrieve Iðunn;
+Þjazi pursues him and is killed near the walls. This episode can support a
+story about a broken promise and the cost of borrowing help from a dangerous
+power, rather than a generic fetch quest.
+
+**Bragi**, named as a poet and associated with eloquence, is a bridge between
+divine memory and mortal skalds. **Forseti**, son of Baldr and Nanna in
+Snorri's account, hears disputes in the hall Glitnir. **Ullr** is associated
+with the bow, skis, and oaths, though the sources say little about him.
+**Gefjun's** ploughing of Zealand from Sweden is told by Snorri and belongs
+beside landscape-making traditions, not as verified geological history.
+
+**Sól** and **Máni** guide the sun and moon, pursued by wolves in the
+cosmological poems and Snorri. Their pursuit can make changes in daylight
+and eclipses legible as omens in TNW, without making the player control
+celestial bodies. Names and relationships among the pursuing wolves vary
+between accounts; preserve the distinction between a source's words and
+TNW's chosen visual interpretation.
+
+#### Vanir, marriage, and costly gifts
+
+**Freyr's courtship of Gerðr** is told in *Skírnismál*. Freyr sees the
+jötunn-maiden Gerðr, sends his companion Skírnir to woo her, and gives up his
+sword as the price of that mission. The poem makes desire, threats, gifts,
+and consent uncomfortable and consequential. A TNW retelling should preserve
+that tension rather than turn the episode into a simple romance or present
+coercion as an ideal.
+
+**Njörðr and Skaði** make an uneasy household. After her father's death,
+Skaði comes armed to Ásgarðr seeking compensation. The gods offer her a
+husband chosen by looking only at the candidates' feet; she chooses Njörðr,
+mistaking his beautiful feet for Baldr's. They cannot agree on a home:
+Njörðr dislikes the mountains and wolves of Þrymheimr, while Skaði dislikes
+the sea-noise and gulls of Nóatún. Their alternating stays make a model for
+a relationship that remains real without becoming perfectly compatible.
+
+#### The Mead of Poetry and contested knowledge
+
+After the Æsir and Vanir make peace, their shared spittle gives rise to
+Kvasir, whose wisdom is sought across the worlds. In Snorri's
+*Skáldskaparmál*, the dwarves Fjalar and Galar kill him and mix his blood
+with honey to make the Mead of Poetry. The giant Suttungr takes the mead
+and sets his daughter Gunnlöð to guard it. Óðinn, under the name Bǫlverkr,
+works for Suttungr's brother Baugi, wins access to Gunnlöð, and escapes with
+the drink in eagle form.
+
+This story should enrich Section 2's mention of Kvasir and the Mead, not
+replace it. Poetry, craft, violence, hospitality, and theft are entangled.
+In TNW, a skald's knowledge can preserve names and deeds, while the story
+leaves room to ask who paid for that knowledge and who was deceived.
+
+#### Þórr's journeys and the limits of strength
+
+- In *Þrymskviða*, Þrymr steals Mjölnir and demands Freyja as his bride. Þórr
+  travels in bridal dress with Loki as attendant to recover the hammer. The
+  poem is comic, but the threat is real; it gives the mythic world a tone
+  beyond solemn prophecy without requiring a generic disguise mission.
+- In *Hymiskviða*, Þórr goes fishing with the jötunn Hymir and hooks
+  Jörmungandr. The line is cut in the poem's ending; Snorri preserves a
+  different emphasis and relates that the two will meet again at Ragnarök.
+  Treat the encounter as an unfinished conflict, not a confirmed early
+  defeat of the serpent.
+- In Snorri's *Gylfaginning*, Þórr and companions visit Útgarða-Loki, whose
+  challenges are illusions: a drinking horn is connected to the sea, a cat
+  is Jörmungandr, and an old woman is Elli (old age). Perception and limits
+  matter as much as strength. Útgarðr is a place in this tale; it should not
+  be used as a universally established alternate name for all Jötunheimr.
+
+#### The doom and return of the gods
+
+The binding of Loki and the death of Baldr already anchor the central canon.
+Add the wider cycle as a source-based horizon rather than a fixed quest
+checklist. *Völuspá* describes the breakdown of bonds and social order,
+Fimbulwinter, the gathering at Vígríðr, the deaths of major gods, fire and
+flood, and a renewed earth. *Vafþrúðnismál* and Snorri preserve additional
+genealogies and details. In the commonly told sequence, Óðinn falls to
+Fenrir; Víðarr avenges him; Þórr and Jörmungandr kill one another; Freyr
+falls to Surtr; and Heimdallr and Loki meet their end together. The poems do
+not give a game-ready timetable or a single universally consistent list.
+
+The renewal is not merely an epilogue to destruction. *Völuspá* names a
+green earth rising again, Baldr's return, and surviving or renewed divine
+life. TNW's post-Ragnarök ending can draw on this hope while making survival,
+loss, and the player's local community matter. If the game changes a named
+god's canonical fate, identify that result as a player-shaped alternate
+outcome, not as the only version of the poem.
+
+### B.2 Add to Section 3: Halls, Crossings, and the Edges of the Worlds
+
+These named places can deepen the existing map without requiring every
+location to become a fully explorable level.
+
+#### Halls and fields
+
+- **Bilskírnir** is Þórr's hall in Þrúðvangr, named in *Grímnismál*.
+- **Breiðablik** is Baldr's bright hall, described in *Grímnismál* as a
+  place where little ill is found.
+- **Glitnir** is Forseti's hall, associated with settling disputes.
+- **Fólkvangr** is Freyja's field; *Grímnismál* says she chooses half of
+  those slain in battle, while Óðinn receives the other half. **Sessrúmnir**
+  is named in the same poem in connection with Freyja's dwelling. The poems
+  do not establish a universal moral sorting system for every dead person.
+- **Nóatún** and **Þrymheimr** are the contrasting homes of Njörðr and
+  Skaði. Their difference can be expressed through sound, weather, and
+  landscape rather than exposition.
+- **Gladsheimr**, **Valhǫll**, **Vingólf**, and the assembly grounds at
+  **Iðavöllr** can be used as names for places in Ásgarðr, while avoiding
+  the assumption that every source gives them identical relationships.
+
+#### Threshold places and underworld geography
+
+Snorri's *Gylfaginning* describes **Gjallarbrú** over the river Gjöll on the
+road to Hel, with **Móðguðr** as its guardian. **Éljúðnir** is named as
+Hel's hall, and **Nástrǫnd** appears in *Völuspá* as a grim shore associated
+with wrongdoing. These images can extend the existing Hel section. They
+should not make Hel a universal torture realm: accounts of the dead and
+their destinations vary, and the sources do not reduce every afterlife to
+one ethical judgment.
+
+**Garmr** is the hound associated with Gnipahellir and the breaking of bonds
+in *Völuspá*. Keep Garmr distinct from Fenrir unless a specific story or
+chosen adaptation explicitly equates them. **Hoddmímis holt** is a refuge
+associated with the survival of Líf and Lífþrasir through the catastrophe
+in Snorri's account. It is a useful mythic counterpart to mortal shelters
+in TNW's aftermath, not a ready-made player base.
+
+**Járnviðr**, the Ironwood, is associated in the poems and Snorri with giant
+women and wolf-progeny. It can act as a dangerous borderland in TNW, but
+its exact map position and physical scale are game synthesis. Likewise,
+Bifröst is a divine crossing with a mythic guardian, not a public road or a
+menu portal for ordinary travelers.
+
+#### The tree's inhabitants and the gods' animals
+
+- **Huginn and Muninn**, Óðinn's ravens, fly over the worlds and return with
+  news; *Grímnismál* gives their names and frames their daily flights.
+- **Geri and Freki** are the wolves named with Óðinn in *Grímnismál*.
+- **Tanngnjóstr and Tanngrisnir** are Þórr's goats. Snorri's account of
+  Þórr's journey and a farmer's household makes them more than decorative
+  mounts: the goats can be killed and restored under particular conditions.
+- **Heiðrún**, the goat on Valhǫll's roof, supplies mead; **Eikþyrnir**, the
+  stag there, has antlers from which waters flow in *Grímnismál*.
+- **Sleipnir**, Óðinn's eight-legged horse, comes from Loki's transformation
+  and the builder's stallion Svaðilfari, as told by Snorri.
+
+These beings make the worlds feel inhabited, but their presence should not
+turn the cosmology into a bestiary of uniform combat encounters. Some
+creatures are witnesses, messengers, or parts of the world's order.
+
+### B.3 Add to Section 4: Beings, Fate, and the Practice of Power
+
+#### More beings at the boundary of human and mythic life
+
+**Valkyrjur** choose or escort some of the battle-slain in poems and prose.
+Their roles vary: they can be servants of Óðinn, agents of battle's outcome,
+or figures with personal attachments in heroic lays. Avoid presenting every
+valkyrie as a uniform armored warrior or assuming that every person killed
+in battle goes to Valhǫll.
+
+**Dísir** appear in the wider Norse literary and historical record as female
+supernatural powers connected in some accounts with kin, protection, or
+ritual. **Landvættir** are place-associated spirits; *Landnámabók* and
+later Icelandic legal tradition preserve stories and protections concerning
+them. **Fylgjur** and **hamingja** can be used for dreams, family reputation,
+and inherited fortune, but their meanings are not interchangeable. The
+sources do not define one standardized character-bond system; any persistent
+game mechanic for these concepts is TNW synthesis.
+
+The heroic lays introduce further supernatural and morally complicated
+figures. **Völundr** is a master smith held captive by King Níðuðr in
+*Völundarkviða*; his escape is a grim tale of skill, vengeance, and abuse of
+power. **Fáfnir**, in the Sigurðr tradition, becomes a dragon guarding
+cursed treasure. *Reginsmál* and *Fáfnismál* connect his hoard to Andvari's
+ring and a chain of betrayal. These lays can support optional legends in
+Midgard, but they are heroic tradition, not historical biographies or proof
+that these events occur in the same year as TNW's main story.
+
+**Draugar** in the sagas are dangerous dead who may remain tied to their
+mounds, possessions, or grudges. Accounts are local and varied: a draugr is
+not simply a standard zombie, nor should every grave be treated as a monster
+den. A tomb encounter should first establish why the dead are restless and
+what obligations the living may have failed to meet.
+
+#### Runes, seiðr, and uncertainty
+
+The existing magic section can be strengthened by treating magic as rare,
+costly, socially situated knowledge rather than an inventory of combat
+spells. *Hávamál* recounts Óðinn's ordeal on the tree and his acquisition of
+runes; other poems associate runes with speech, healing, protection, or
+harm. This is mythic and poetic material, not a surviving universal handbook
+of rune recipes.
+
+Keep historical writing distinct from the game's supernatural system. The
+Viking Age Younger Futhark has 16 rune characters; the Elder Futhark has 24
+and belongs to an earlier period. Inscriptions are often practical,
+commemorative, ownership-related, or religious in context. Do not present
+every single rune as having one securely attested magical meaning, or use a
+modern rune "alphabet" as a complete historical spellbook. TNW may let
+characters carve efficacious runes, but spell effects, combinations, and
+player-facing rune wheels are game synthesis.
+
+Likewise, **seiðr** is associated with prophecy and uncanny influence in
+literary sources, and the sources connect it to Freyja and Óðinn. They do
+not provide a consistent technical manual. The social stigma named in
+*Lokasenna* and *Ynglinga saga* should be treated as a literary theme, not
+proof that all communities enforced one identical gender code. Dreams,
+divination, and ritual specialists should have regional differences and
+uncertain results.
+
+#### Seasonal custom and everyday religion
+
+The texts and later accounts preserve names such as **blót**, **jól**,
+**Vetrnætr**, and **dísablót**, but evidence for the date, form, and
+prevalence of particular rites is incomplete. In TNW, a blót may involve a
+community gathering, offerings, a shared meal or drink, vows, and political
+negotiation; these are possibilities to develop from chosen local sources,
+not a single required ceremony performed identically across Scandinavia.
+
+Offerings to land-spirits, ancestors, or elves should be small-scale and
+place-specific where the evidence is thin. In particular, keep **álfablót**
+distinct from a universal public festival: *Austrfararvísur* describes a
+poet being refused entry at a household during an álfablót, suggesting a
+private or restricted rite in that account. Let NPCs disagree about proper
+practice. Their disagreement is better worldbuilding than a falsely uniform
+pantheon-wide liturgy.
+
+The **þing** is a gathering for law, settlement, and political speech, not
+merely a courtroom. A dispute may involve testimony, witnesses,
+compensation, kin obligations, bargaining, and the threat of feud. A
+judgment can be lawful yet still leave grief or resentment. This makes
+social consequence part of the world simulation without assuming that
+medieval law was modern or egalitarian.
+
+### B.4 Add to Sections 5 and 7: People, Place, and Political Tension
+
+These additions are setting texture and quest context, not a requirement to
+introduce new playable species or redraw historical borders.
+
+#### Midgard as a network of local worlds
+
+Keep Midgard's regions connected by coasts, rivers, seasonal travel,
+kinship, and trade rather than by a single centralized "Viking nation." A
+chieftain's authority depends on followers, wealth, reputation, alliances,
+and the ability to host and reward people. A goði may combine political and
+ritual roles, but the balance differs by place. Farmers, craftspeople,
+merchants, fishers, and enslaved people should have their own practical
+interests and social ties, not exist only as scenery around warriors.
+
+Trade and travel bring unfamiliar languages, objects, and beliefs into the
+same settlement. Silver may arrive as weighed fragments as well as coins;
+goods and captives move through systems of exchange that can be prosperous
+for some and violent for others. TNW should portray enslavement as a coercive
+institution with human consequences, never as a neutral crafting resource.
+The same voyage can be a trading expedition, migration, diplomatic mission,
+or raid depending on who tells the story.
+
+#### Religious change without a simple two-faction map
+
+Christianization is not a single battle between unified "pagan" and
+"Christian" teams. In the late 10th century, rulers, missionaries, local
+leaders, families, and travelers can make pragmatic, devotional, and
+political choices at different speeds. Older rites may persist alongside
+Christian customs; conversion can be negotiated, compelled, inherited, or
+reversed in a local crisis. Do not make a whole region uniformly pagan or
+Christian merely to simplify faction logic.
+
+Date named rulers and events carefully. The end of the 10th century is
+politically transitional; a 985–995 setting spans more than one situation
+in Norway and Denmark. Before a named historical figure becomes an active
+NPC or a battle becomes a timed quest, settle the exact in-game year and
+consult historical sources. Where TNW bends chronology, label the divergence
+as alternate history.
+
+#### Mythic faction aims
+
+The mythic factions should be internally divided and motivated by more than
+good-versus-evil labels:
+
+- The Æsir's attempts to preserve order are compromised by bargains and
+  broken oaths, already central to the builder, Fenrir, and Loki stories.
+- Vanir interests can center on fertility, wealth, exchange, and seiðr, but
+  individuals need not agree on the Æsir's war preparations.
+- Jötnar are a broad and varied kinship category in the sources, not one
+  species or a single army. Some are opponents, some spouses or ancestors of
+  the gods, and some keep their own halls and customs.
+- Dwarves are powerful craftspeople in the literary tradition, but their
+  game-specific guilds, sun-wards, and realm politics remain TNW synthesis.
+- Hel's subjects include the dead; that alone does not make them conspirators.
+  Any organized Whisperers, agents, or rebellion in the existing story arc
+  should remain explicitly TNW-created.
+
+### B.5 Add to Sections 8 and 9: Make the Existing Story More Myth-Rooted
+
+These are optional story integrations, not mandatory new canon events. Each
+can be a rumor, local quest, source of conflicting accounts, or simulation
+event without requiring the player to meet every god.
+
+1. **Aging at the edges:** Signs attributed to Iðunn's absence appear in
+   Asgard-facing stories. Let the player investigate whether the cause is
+   divine, political, or rumor; do not assume the extant myth repeats on the
+   exact date of the game.
+2. **The price of an oath:** Týr's lost hand and Fenrir's binding become a
+   reference point in legal and personal conflicts. A character can keep an
+   oath at real cost, challenge a deceptive oath, or refuse a bargain without
+   the game assigning one universally correct choice.
+3. **Poetry as evidence:** A skald's verse preserves a deed but may praise,
+   accuse, or omit. The player can seek witnesses and rival versions rather
+   than treating a poem as a neutral quest log.
+4. **The hammer's absence:** A missing sacred object or stolen tool can echo
+   *Þrymskviða* without replaying it. Use the episode as a cultural
+   reference, not a requirement to make Þrymr the main antagonist.
+5. **The serpent beneath the sea:** Sailors report signs associated with
+   Jörmungandr. Fishing grounds, weather, and travel risks can change before
+   any direct encounter; the Hymir story explains why certainty is dangerous.
+6. **A mound with a name:** A draugr guards a burial place, but the resolution
+   may depend on kin, property, a broken burial obligation, or whether the
+   living have mistaken an ordinary grave for a threat.
+7. **New earth after the end:** If a Ragnarök ending occurs, let the player's
+   chronicle distinguish the poem's renewal motif from TNW's specific
+   survival simulation. Who lives, what is remembered, and which settlements
+   endure should determine the aftermath.
+
+No episode should silently reset the story's one-year calendar. If the
+timeline cannot accommodate a complete mythic episode, use its remembered
+version, a local analogue, or a later consequence. Preserve the Unwritten
+Vessel: events can shape the world around the player without assigning the
+character a prophesied parentage or fixed moral identity.
+
+### B.6 Canon and Continuity Checks Before Adoption
+
+These are editorial safeguards for future additions; they do not silently
+rewrite the existing baseline.
+
+- **The nine-world list is a TNW reconciliation, not a settled scholarly
+  inventory.** The medieval sources refer to nine worlds without giving one
+  consistent canonical list. Keep the project's chosen nine as an explicit
+  setting decision; avoid saying scholars agree on the exact roster.
+- **Younger Futhark belongs to the Viking Age.** The Elder Futhark had 24
+  characters and is earlier. The existing Appendix A description of a
+  24-rune Elder Futhark as the everyday Viking Age system should be corrected
+  when that appendix is next edited; do not base historical props or NPC
+  literacy on it.
+- **Hel and Niflheimr overlap differently across accounts.** TNW can keep its
+  nested geography, but label the arrangement as the project's synthesis
+  rather than an uncontested map.
+- **Jötunn is not a simple biological enemy category.** Kinship with gods,
+  marriages, and alliances matter; "giant" can mislead players if every
+  jötunn is treated as a huge hostile creature.
+- **The afterlife is not a single warrior reward system.** Valhǫll and
+  Fólkvangr receive some battle-dead in the sources; Hel and other
+  destinations have more varied literary treatment. Avoid a universal
+  morality meter that equates battle death with virtue.
+- **Ragnarök accounts have a new-world horizon.** TNW can make the ending
+  tragic or divergent, but should preserve the source tradition's renewal
+  motif as a meaningful possibility.
+- **Viking Age practice is regional and unevenly documented.** Present
+  rituals, social roles, and legal customs as local practices with evidence
+  limits; do not turn later saga descriptions into a universal contemporary
+  rulebook.
+
+### B.7 Research Trail and Reading List
+
+Use the medieval poems and prose as primary story references, then check
+historical claims against archaeology and modern scholarship. These links
+are reading aids and public-domain translations, not substitutes for
+source-critical editions.
+
+- [The Poetic Edda: contents and poems](https://sacred-texts.com/book/the-poetic-edda/) — including *Völuspá*, *Grímnismál*, *Hávamál*, *Skírnismál*, *Hymiskviða*, *Lokasenna*, *Þrymskviða*, *Alvíssmál*, *Völundarkviða*, *Reginsmál*, and *Fáfnismál*.
+- [The Prose Edda: Gylfaginning](https://sacred-texts.com/book/the-prose-edda/gylfaginning) — creation, cosmology, gods, and Ragnarök in Snorri's prose account.
+- [The Prose Edda: Skáldskaparmál](https://sacred-texts.com/book/the-prose-edda/skaldskaparmal) — poetic language, divine stories, and the Mead of Poetry.
+- [National Museum of Denmark: The Viking Age](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/) — material and political context, including Jelling and the Mammen burial.
+- [Rudolf Simek, *Dictionary of Northern Mythology*](https://books.google.com/books?q=Rudolf+Simek+Dictionary+of+Northern+Mythology) — reference for names and motifs.
+- [John Lindow, *Norse Mythology: A Guide to the Gods, Heroes, Rituals, and Beliefs*](https://books.google.com/books?q=John+Lindow+Norse+Mythology+A+Guide) — modern reference and source discussion.
+- [Hilda R. Ellis Davidson, *The Road to Hel*](https://books.google.com/books?q=Hilda+Ellis+Davidson+The+Road+to+Hel) — study of death and afterlife traditions.
+
+---
+
+## Appendix C: Implementation Plan Mapped to the Current Architecture
+
+This roadmap turns the additions above into staged game work. It is a plan,
+not a claim that the features already exist. Keep lore content separate from
+Bevy systems, add only the data and scenes each milestone needs, and avoid
+changing crate boundaries merely to represent every mythological name.
+
+### C.1 Stage 0 — Establish a Source and Content Baseline
+
+Before adding story flags or NPCs, make a small internal content table for
+each planned feature: stable content ID, source tier, cited poem or saga,
+regional setting, season, player-visible claim, and whether it is historical,
+mythic, or TNW synthesis. Record variants rather than silently selecting one
+version. Pick the exact historical start year before scripting named rulers
+or date-sensitive events.
+
+For unresolved topics, do not claim certainty where the record does not offer
+it: the exact nine-world roster, the relation between Hel and Niflheimr,
+universal blót practice, and rune magic. This can remain an editorial
+checklist alongside the lore document; it does not need a runtime subsystem.
+
+### C.2 Stage 1 — Shared, Save-Compatible Story State in `nw-core`
+
+`nw-core` is the appropriate home for compact gameplay state that multiple
+crates must read. The current [world module](crates/nw-core/src/world.rs)
+already owns `NineWorld`, world travel state, rune interactions, and
+interaction data. The current [save module](crates/nw-core/src/save.rs)
+already has `StorySave`, chapter objectives, collectibles, and rune
+knowledge.
+
+Recommended first additions:
+
+- Add stable IDs and compact state for discovered lore, active objectives,
+  and meaningful world consequences; do not store long prose in Bevy
+  components or save files.
+- Add a calendar/season value only when a running simulation needs it.
+  Define whether it persists in free mode separately from story mode's
+  existing one-year arc.
+- Keep quest outcomes as explicit state (for example, whether a witness was
+  found), not as fragile UI text or translated strings.
+- Use serde-compatible defaults for additive fields and add a save-version
+  migration only if the serialized shape requires one. Preserve existing
+  saves and test loading the current version before shipping a schema change.
+
+Do not add all mythological figures as a large enum or an exhaustive
+pantheon-wide simulation. Begin with the smallest set of state required by
+one vertical slice, such as a skald's testimony and a single local dispute.
+
+### C.3 Stage 2 — One Complete Narrative Slice Through `nw-game` and `nw-ui`
+
+The current app entry point [composes the plugins](apps/nw-game/src/main.rs);
+`nw-game` should remain the composition root. The active UI plugin is
+`nw-ui`, invoked from that app. Put screen composition and player-facing
+journal/quest presentation there, not into `nw-core` or the Midgard scene.
+
+Implement one short, testable scenario before broadening the story:
+
+1. A local Midgard NPC tells a source-aware, possibly biased account.
+2. The player can ask a witness, inspect a named place, or leave the matter
+   unresolved.
+3. The outcome records compact IDs/flags in shared story state.
+4. A journal or chapter summary reports what the character learned without
+   asserting that rumor is objective truth.
+5. Reloading preserves the outcome.
+
+This vertical slice validates point of view, the Unwritten Vessel principle,
+and save compatibility before any realm-wide simulation is attempted.
+
+### C.4 Stage 3 — Place and Interaction in `nw-worlds/midgardr`
+
+The Midgardr crate owns the existing environment scene. Keep its scene
+responsibility focused on geometry, lighting, and environment assets. Add a
+small local shrine, þing-site, runestone, or burial mound as a scene
+extension; expose only the interaction marker or spawn hook needed by the
+renderer. Do not put plot state, quest branching, or historical exposition
+inside mesh-spawning code.
+
+Use the existing `WorldEntity` cleanup boundary for scene-owned entities.
+Make one landmark support multiple approaches (talk, inspect, return later)
+before creating several empty mythic locations. Any new art or audio should
+use repository-relative asset paths and should not require an unrequested
+external asset dependency.
+
+### C.5 Stage 4 — Travel and Presentation Through `nw-renderer`
+
+`nw-renderer` currently owns world scene spawning, interactions, and travel.
+The `NineWorld` enum already lists all nine destinations, but current
+travel-selectability and scene behavior are narrower than the lore's world
+catalogue. Treat that mismatch as planned work rather than assuming every
+listed realm is already playable.
+
+Recommended order:
+
+1. Make Midgard interactions and scene transitions reliable.
+2. Add one intentionally small mythic threshold (for example, a Hel-border
+   vision or an Álfheimr crossing) with a clear trigger and return path.
+3. Add a realm environment only when its art, spawn, collision, and
+   interaction behavior are scoped.
+4. Gate crossings through world state, discovered knowledge, or story
+   decisions—not a universal freely selectable portal.
+
+Keep `nw-physics` focused on movement and collision; a quest should not
+become special-case physics without a concrete movement mechanic. Keep audio
+cues in `nw-audio`, keyed to scene or event state rather than lore paragraphs.
+
+### C.6 Stage 5 — Historical and Mythic Content in Controlled Batches
+
+Once one narrative slice works, add content in evidence-aware batches:
+
+- **Batch A: social Midgard** — þing disputes, trade, kin obligations, and
+  regional religious variety. Validate that the same event can be understood
+  differently by different NPCs.
+- **Batch B: local supernatural encounter** — one named landvættir or
+  draugr story tied to a place and an obligation. Keep its explanation
+  uncertain if the source tradition permits ambiguity.
+- **Batch C: divine echoes** — Iðunn, the Mead of Poetry, Þórr's lost
+  hammer, or a serpent omen as remembered tales or distant consequences.
+  Use source-specific versions and avoid scheduling multiple full Eddic
+  episodes into the same short year without deliberate adaptation.
+- **Batch D: aftermath** — add the Völuspá renewal motif to story outcomes,
+  with survival determined by saved world state rather than one pre-authored
+  cutscene.
+
+Do not build an autonomous simulation of every realm and faction as the
+first step. Simulate only the nearby people, supplies, and choices needed
+for the active region; summarize distant changes at sensible intervals.
+
+### C.7 Stage 6 — Tests, Documentation, and Release Checks
+
+For each batch, add focused tests to the crate that owns the behavior:
+
+- `nw-core`: stable IDs, season/state transitions if introduced, and
+  round-trip plus backward-compatibility tests for saves.
+- `nw-ui` / `nw-game`: interaction-to-outcome wiring and correct display of
+  discovered versus unverified information.
+- `nw-renderer`: interaction range, travel restrictions, and scene reload
+  cleanup for the one new crossing.
+- `nw-worlds/midgardr`: scene entities are tagged for cleanup and spawn
+  behavior remains deterministic where required.
+
+Update `ARCHITECTURE.md` only when a real crate responsibility or dependency
+changes. Update this lore document when a proposed item becomes implemented
+canon: mark the selected source/version, identify TNW-created details, and
+record intentional divergence. Finish Rust work with `cargo fmt --all` and
+the smallest applicable Cargo test/check; use `just verify` for cross-crate
+or behavioral changes.

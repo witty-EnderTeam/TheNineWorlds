@@ -1,13 +1,21 @@
+pub mod host;
 pub mod manifest;
 pub mod runtime;
 pub mod ui;
 
+use crate::host::{HostCommandQueue, ModObjectVisibility, apply_host_commands};
 use crate::runtime::{
-    ModAction, ModManager, PendingModActions, default_mods_dir, flush_pending_mod_actions,
+    ModAction, PendingModActions, default_mods_dir, flush_pending_mod_actions,
+    process_pending_mod_actions,
 };
 use crate::ui::ModUiPlugin;
+use bevy::app::App;
 use bevy::prelude::*;
 use std::path::PathBuf;
+
+pub use crate::host::{GameHost, ModSpawnedEntity, create_game_context};
+pub use crate::runtime::ModManager;
+pub use nw_mod_api::GameContext;
 
 #[derive(Resource, Clone)]
 pub struct ModLoaderConfig {
@@ -24,6 +32,12 @@ impl Default for ModLoaderConfig {
     }
 }
 
+/// Raw App pointer storage for game host initialization
+#[derive(Resource)]
+pub struct GameAppPtr(pub *mut std::ffi::c_void);
+unsafe impl Send for GameAppPtr {}
+unsafe impl Sync for GameAppPtr {}
+
 pub struct ModLoaderPlugin;
 
 impl Plugin for ModLoaderPlugin {
@@ -35,9 +49,8 @@ impl Plugin for ModLoaderPlugin {
             .unwrap_or_default();
 
         let mut manager = ModManager::new(config.mods_directory.clone());
-        if let Err(err) = manager.discover_mods() {
-            warn!("Initial mod discovery failed: {err:#}");
-        }
+        let host_commands = HostCommandQueue::default();
+        manager.set_host(GameHost::new(host_commands.clone()));
 
         let mut pending = PendingModActions::default();
         if config.auto_load_enabled {
@@ -46,8 +59,12 @@ impl Plugin for ModLoaderPlugin {
 
         app.insert_resource(config)
             .insert_resource(manager)
+            .insert_resource(host_commands)
+            .init_resource::<ModObjectVisibility>()
             .insert_resource(pending)
-            .add_plugins(ModUiPlugin);
+            .insert_resource(GameAppPtr(std::ptr::null_mut()))
+            .add_plugins(ModUiPlugin)
+            .add_systems(Update, (process_pending_mod_actions, apply_host_commands));
     }
 
     fn finish(&self, app: &mut App) {

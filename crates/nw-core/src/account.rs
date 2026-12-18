@@ -100,7 +100,9 @@ impl AccountSystem {
         let now = current_unix_secs();
         match (&account.verification_code, account.code_expires_at) {
             (Some(c), Some(expires)) if expires > now && c == code => Ok(()),
-            (Some(_), Some(expires)) if expires <= now => Err("verification code expired".to_string()),
+            (Some(_), Some(expires)) if expires <= now => {
+                Err("verification code expired".to_string())
+            }
             (Some(c), _) if c != code => Err("invalid verification code".to_string()),
             _ => Err("no pending verification".to_string()),
         }?;

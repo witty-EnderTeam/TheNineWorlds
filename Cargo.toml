@@ -6,14 +6,19 @@ members = [
     "crates/nw-renderer",
     "crates/nw-physics",
     "crates/nw-audio",
+    "crates/nw-ui",
     "crates/nw-worlds/midgardr",
     "crates/mod_loader",
+    "crates/nw-mod-api",
+    "mods/example-mod",
+    "mods/remove-world-pillar",
 ]
 default-members = ["apps/nw-game"]
 exclude = [
     "game",
     "server",
     "crates/mod_cli",
+    "mods/example-mod",
 ]
 
 [workspace.package]
@@ -30,11 +35,12 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "multi_threaded",
     "bevy_audio",
     "vorbis",
-    "bevy_gltf",
     "jpeg",
     "file_watcher",
     "bevy_ui",
 ] }
+
+bevy_gltf = { version = "0.20.1" }
 
 # Math
 glam = "0.33.12"
@@ -48,16 +54,20 @@ image = "0.25"
 # Serialization
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+toml = "0.8"
 
 # Modding
-# zip = "9.9.0"
-# anyhow = "1.0.105"
-# libloading = "0.9.1"
-# dirs = "7.0.0"
+stabby = { version = "72.1.16", features = ["libloading"] }
+anyhow = "1.0.105"
+libloading = "0.9.1"
+dirs = "7.0.0"
 
 # Utilities
 thiserror = "2.0.21"
-tracing = "0.1.44"
+tracing = "0.1.45"
+
+# Debugging
+bevy_fairy = { version = "0.13.0", default-features = false, features = ["plugin"] }
 
 # Optimize dev builds to keep object counts/sizes manageable and speed up iteration
 [profile.dev]

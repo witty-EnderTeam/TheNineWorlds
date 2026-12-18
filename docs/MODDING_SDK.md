@@ -1,84 +1,95 @@
 # The Nine Worlds Modding SDK
 
-## Overview
+## Current capabilities
 
-The Nine Worlds Modding SDK is a Rust-native framework built on top of Bevy ECS, designed to provide a conventional object-oriented experience for mod developers while retaining the underlying ECS architecture.
+Mods are Rust `cdylib` libraries loaded through the versioned Stabby ABI. A mod
+implements `IMod` and exports `stabby_mod_entry`. The loader provides a
+`GameContext` during `init` and calls `on_tick` for enabled mods.
 
-## Object Identification and Access
+The current host API provides:
 
-- **Stable IDs**: Every game-exposed object has a stable, globally unique identifier within its game runtime, using namespaced IDs (e.g., `nine_worlds:player`).
-- **Object Retrieval**: Mods can retrieve objects using their stable IDs from a runtime-specific registry.
-- **Entity Despawning**: The SDK handles entity despawning, ensuring invalid references are managed and the registry remains synchronized.
-- **Raw Entity IDs**: Raw Bevy Entity IDs are never exposed as persistent public identifiers.
+- `log(message)` for game-log output.
+- `spawn_entity(name)` to create a mod-owned named ECS entity. The loader
+  despawns these entities when the mod is disabled.
+- `set_object_enabled(stable_id, enabled)` to enable or disable game objects
+  explicitly exposed through stable IDs. Rules are owned by the requesting mod
+  and removed when it is disabled.
 
-## Object Modification
+Mods do not receive raw Bevy `Entity` values or direct access to the Bevy world.
+An object must be explicitly assigned a stable ID by the game before a mod can
+change it. The current example ID is `nine_worlds:world_pillar`.
 
-- **Component Access**: Mods can inspect and modify exposed objects by accessing, adding, modifying, or removing components.
-- **Public API Components**: The SDK clearly defines which components are part of the public API and which are internal implementation details.
-- **Object Lifecycle**: The SDK provides guarantees and documentation about object lifecycle and validity.
+The API version is `2`. A mod with a different `api_version` is rejected
+instead of being loaded with an incompatible trait layout.
 
-## Method Overriding
+## Mod files and installation
 
-- **Exclusive Overrides**: Each exposed object method can have only one active implementation override.
-- **Conflict Detection**: Multiple mods attempting to override the same method cause a deterministic conflict error, identified by object, method, and conflicting mods.
-- **Original Implementations**: The SDK defines whether original implementations can be called or restored.
-- **Unknown Methods**: Behavior is defined for overriding unknown methods.
+Each library needs an adjacent TOML manifest using the same file stem:
 
-## Event Subscriptions
+```text
+remove_world_pillar.dll
+remove_world_pillar.toml
+```
 
-- **Multiple Subscribers**: Multiple mods can subscribe to the same event, and all registered subscribers execute.
-- **Execution Order**: The SDK defines a deterministic execution order for event subscribers.
-- **Error Handling**: Callback error handling and lifecycle/unregistration are documented.
-- **Distinct Concepts**: Events and overridable methods remain distinct concepts.
+The manifest fields are `name`, `version`, `author`, `description`,
+`entry_point`, and `api_version`. The `entry_point` must be
+`stabby_mod_entry`.
 
-## Mod Isolation and Lifecycle
+The main-menu **Mods** screen opens a native file picker for DLL installation.
+Select a DLL with its matching TOML manifest alongside it; the installer copies
+both into the user's mod directory and loads the library. It rejects missing
+or incompatible manifests rather than guessing an API version. Mods can be
+enabled or disabled from that screen.
 
-- **Mod Namespaces**: Mods have unique namespaces and identities.
-- **Initialization/Shutdown**: The SDK manages mod initialization and shutdown.
-- **Runtime Isolation**: Mods run in isolated environments to prevent interference.
-- **Dependencies**: Mods can declare dependencies on other mods.
-- **Resource Ownership**: The SDK manages resource ownership and cleanup.
-- **Callback Cleanup**: Registered callbacks and overrides are cleaned up when a mod unloads.
-- **Error Handling**: The SDK provides error handling and logging mechanisms.
+On Windows, the default directory is:
 
-## API Stability
+```text
+%APPDATA%\TheNineWorlds\mods
+```
 
-- **Public vs Internal API**: The SDK clearly distinguishes between public and internal APIs.
-- **Versioning**: A compatibility policy is defined for versioning and breaking changes.
-- **Deprecation**: A deprecation policy is in place for phasing out old APIs.
-- **Breaking Changes**: Handling of breaking changes is documented.
+Enabled mod names are saved in `enabled-mods.json` in that directory and loaded
+on the next game start.
 
-## Architectural Principles
+## Building a mod
 
-The SDK adheres to the following principles:
+Depend on `nw-mod-api` plus `stabby` and build as a `cdylib`; the DLL must use
+the same target architecture as the game.
 
-1. **Simplicity**: Prefer simplicity over unnecessary abstraction.
-2. **Avoid Hypothetical Requirements**: Do not introduce architecture solely for hypothetical future requirements.
-3. **ECS as Implementation Detail**: Treat ECS as an implementation detail where appropriate, prioritizing ergonomic gameplay and modding APIs.
-4. **Conflict Handling**: Never silently ignore mod conflicts.
-5. **Override Ownership**: Never allow ambiguous method override ownership.
-6. **Explicit Errors**: Prefer explicit errors over unpredictable behavior.
-7. **Runtime Isolation**: Preserve runtime isolation to prevent mod interference.
-8. **Global State**: Avoid global mutable state.
-9. **Internal Details**: Do not expose internal implementation details as stable public APIs.
-10. **Appropriate Patterns**: Do not introduce OOP patterns where ECS is more appropriate.
+Install the `mjod` CLI once from the repository root:
 
-## Future Work
+```powershell
+cargo install --path .\mjod-cli
+```
 
-The following features are proposed but not yet implemented:
+Then build and package a mod with `mjod` from that mod's directory:
 
-- **MJOD SDK Mod Registry**: A registry for mods, currently stubbed with a placeholder URL.
-- **Local Account System**: A system for managing local accounts, including email verification and session management.
+```powershell
+cd mods\remove-world-pillar
+mjod build
+```
 
-## Mod Distribution
+For an optimized release build, use `mjod build --release`. Build artifacts go
+to the mod's `target\debug\` or `target\release\` directory, and the packaged
+`.mjod` file is written into the mod directory. You can also use the CLI from
+another directory after registering the project with `mjod profile add`.
 
-Mods should be distributed as `.dll` files and placed under the `distributable/mods` subdirectory of the game installation.
+```toml
+[lib]
+crate-type = ["cdylib"]
 
-## Open Questions
+[dependencies]
+nw-mod-api = { path = "../../crates/nw-mod-api" }
+stabby = { workspace = true }
+```
 
-- **Performance Impact**: What measures will be taken to minimize the performance impact of mods?
-- **Security**: How will the SDK ensure mods do not compromise the game's security or stability?
+See [`mods/remove-world-pillar`](../mods/remove-world-pillar) for a minimal
+working mod and its manifest.
 
-## Conclusion
+## Safety and compatibility
 
-The Nine Worlds Modding SDK aims to provide a robust and flexible framework for mod developers, balancing the power of Bevy ECS with the ergonomics of an object-oriented API. While some features are still in development, the SDK is designed with clarity, stability, and modder empowerment in mind.
+These are native dynamic libraries and can execute arbitrary code in the game
+process. Install only mods from sources you trust. The host API restricts the
+provided game access, but it does not sandbox DLL code.
+
+The SDK is still intentionally small. Event subscriptions, method overrides,
+dependency resolution, and isolated execution are not implemented yet.

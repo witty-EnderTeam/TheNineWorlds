@@ -9,9 +9,15 @@ nw-renderer = { path = "../../crates/nw-renderer" }
 nw-audio = { path = "../../crates/nw-audio" }
 nw-physics = { path = "../../crates/nw-physics" }
 mod_loader = { path = "../../crates/mod_loader" }
+nw-mod-api = { path = "../../crates/nw-mod-api" }
 bevy.workspace = true
 image = { workspace = true }
 tracing = { workspace = true }
 webbrowser = "0.8"
 bevy_egui = { version = "0.43.1", default-features = false, features = ["default_fonts", "render"] }
+nw-ui = { path = "../../crates/nw-ui" }
+bevy_fairy = { workspace = true }
+
+[build-dependencies]
+winres = "0.1"
 

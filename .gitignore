@@ -9,6 +9,8 @@
 
 # Release artifacts
 /release/
+/mods/*/target/
+/mods/*/build/
 
 # Editor / IDE
 /.vscode/
@@ -32,3 +34,10 @@
 
 # User-specific config
 /Cargo.lock.local
+
+# mjod cli
+/mjod-cli/target/
+/mjod-cli/Cargo.lock
+
+
+/assets/moldy

@@ -1,0 +1,6 @@
+name = "ExampleMod"
+version = "0.1.0"
+author = "TheNineWorlds Team"
+description = "An example mod demonstrating the stabby-based mod system"
+entry_point = "stabby_mod_entry"
+api_version = 2

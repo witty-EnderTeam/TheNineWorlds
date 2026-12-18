@@ -2,6 +2,7 @@ use bevy::{audio::Volume, prelude::*};
 use nw_core::GameSettings;
 
 /// Audio plugin: soundtrack + SFX message handling.
+#[derive(Default)]
 pub struct NineWorldsAudioPlugin;
 
 /// Marker component for the looping background music entity.

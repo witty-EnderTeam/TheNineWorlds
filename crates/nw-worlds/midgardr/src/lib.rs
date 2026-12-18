@@ -98,18 +98,6 @@ pub fn spawn_scene(
         WorldEntity,
     ));
 
-    let grass_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.34, 0.18),
-        perceptual_roughness: 0.95,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(130.0, 130.0))),
-        MeshMaterial3d(grass_material),
-        Transform::from_xyz(0.0, -0.01, 0.0),
-        WorldEntity,
-    ));
-
     let path_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.34, 0.32, 0.30),
         perceptual_roughness: 0.9,

@@ -1,11 +1,7 @@
-use anyhow::{Context as _, Result};
-use serde::{Deserialize, Serialize};
-use std::fs::File;
-use std::io::Read;
+use nw_mod_api::{ModError, ModManifest};
 use std::path::{Path, PathBuf};
-use zip::ZipArchive;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SettingType {
     Bool,
@@ -14,7 +10,7 @@ pub enum SettingType {
     String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ModSetting {
     pub key: String,
     pub name: String,
@@ -31,7 +27,7 @@ pub struct ModSetting {
     pub step: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ModInfo {
     pub name: String,
     pub version: String,
@@ -51,29 +47,38 @@ pub struct ModInfo {
     pub path: PathBuf,
     #[serde(skip)]
     pub enabled: bool,
+    #[serde(skip)]
+    pub manifest: ModManifest,
 }
 
 fn default_author() -> String {
     "Unknown".to_string()
 }
 
-pub fn read_mod_info(mjod_path: &Path) -> Result<ModInfo> {
-    let file = File::open(mjod_path)
-        .with_context(|| format!("Failed to open mod archive {}", mjod_path.display()))?;
-    let mut archive = ZipArchive::new(file)
-        .with_context(|| format!("Failed to read zip archive {}", mjod_path.display()))?;
+impl ModInfo {
+    pub fn from_manifest(manifest: ModManifest, dll_path: &Path) -> Self {
+        Self {
+            name: manifest.name.clone(),
+            version: manifest.version.clone(),
+            author: manifest.author.clone(),
+            description: manifest.description.clone(),
+            entry_point: manifest.entry_point.clone(),
+            icon: None,
+            changelog: None,
+            settings: Vec::new(),
+            path: dll_path.to_path_buf(),
+            enabled: false,
+            manifest,
+        }
+    }
+}
 
-    let mut manifest_file = archive
-        .by_name("mod.json")
-        .with_context(|| format!("Missing mod.json in {}", mjod_path.display()))?;
+pub fn read_mod_manifest(mod_dir: &Path) -> Result<ModManifest, ModError> {
+    let manifest_path = mod_dir.with_extension("toml");
+    ModManifest::from_path(&manifest_path)
+}
 
-    let mut raw = String::new();
-    manifest_file
-        .read_to_string(&mut raw)
-        .with_context(|| format!("Failed to read mod.json in {}", mjod_path.display()))?;
-
-    let mut info: ModInfo = serde_json::from_str(&raw)
-        .with_context(|| format!("Invalid mod.json in {}", mjod_path.display()))?;
-    info.path = mjod_path.to_path_buf();
-    Ok(info)
+pub fn read_mod_info(dll_path: &Path) -> Result<ModInfo, ModError> {
+    let manifest = read_mod_manifest(dll_path)?;
+    Ok(ModInfo::from_manifest(manifest, dll_path))
 }

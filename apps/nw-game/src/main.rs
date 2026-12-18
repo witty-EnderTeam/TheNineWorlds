@@ -1,11 +1,13 @@
-use bevy::{
-    prelude::*,
-    window::{CursorGrabMode, CursorOptions, MonitorSelection, WindowMode},
-};
-
-use mod_loader::ModLoaderPlugin;
-mod menus;
-mod states;
+use bevy::app::App;
+use bevy::prelude::*;
+use bevy::remote::http::RemoteHttpPlugin;
+use bevy::window::{CursorGrabMode, CursorOptions, MonitorSelection, WindowMode};
+use bevy_egui::EguiPlugin;
+use bevy_fairy::DebuggerPlugin;
+use mod_loader::{ModLoaderPlugin, ModManager};
+use nw_audio::NineWorldsAudioPlugin;
+use nw_renderer::NineWorldsPlugin;
+use nw_ui::menus::MenuPlugin;
 
 /// Fixed physics tick rate: 240 Hz.
 pub const FIXED_TICK_HZ: f64 = 240.0;
@@ -16,6 +18,14 @@ pub struct TickClock {
     pub tick: u64,
     pub is_60hz_subtick: bool,
     pub is_20hz_subtick: bool,
+}
+
+impl TickClock {
+    fn advance(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        self.is_60hz_subtick = self.tick % 4 == 0;
+        self.is_20hz_subtick = self.tick % 12 == 0;
+    }
 }
 
 /// Stores previous and current fixed-step transform state for smooth rendering.
@@ -37,7 +47,7 @@ impl InterpolatedTransform {
         }
     }
 
-    pub fn step_to(&mut self, translation: Vec3, rotation: Quat) {
+    pub fn step(&mut self, translation: Vec3, rotation: Quat) {
         self.prev_translation = self.curr_translation;
         self.curr_translation = translation;
         self.prev_rotation = self.curr_rotation;
@@ -75,9 +85,7 @@ fn find_assets_dir() -> String {
 
 /// Increments tick counter and marks 60Hz/20Hz sub-ticks (240 TPS / 4 = 60, /12 = 20).
 fn advance_tick_clock(mut clock: ResMut<TickClock>) {
-    clock.tick = clock.tick.wrapping_add(1);
-    clock.is_60hz_subtick = clock.tick % 4 == 0;
-    clock.is_20hz_subtick = clock.tick % 12 == 0;
+    clock.advance();
 }
 
 /// Interpolates entity transforms between fixed steps for smooth rendering.
@@ -93,8 +101,8 @@ fn interpolate_transforms(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    App::new()
-        .insert_resource(Time::<Fixed>::from_hz(FIXED_TICK_HZ))
+    let mut app = App::new();
+    app.insert_resource(Time::<Fixed>::from_hz(FIXED_TICK_HZ))
         .init_resource::<TickClock>()
         .add_plugins((
             DefaultPlugins
@@ -116,23 +124,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }),
                     ..default()
                 }),
+            EguiPlugin::default(),
+            NineWorldsPlugin,
+            NineWorldsAudioPlugin,
             ModLoaderPlugin,
-        ))
-        .add_plugins((
-            nw_renderer::NineWorldsPlugin,
-            nw_audio::NineWorldsAudioPlugin,
-            menus::MenuPlugin,
+            MenuPlugin,
+            DebuggerPlugin::default(),
+            RemoteHttpPlugin::default(),
         ))
         .add_systems(FixedUpdate, advance_tick_clock)
         .add_systems(Update, interpolate_transforms)
-        .add_systems(
-            OnEnter(states::GameState::Singleplayer),
-            nw_renderer::setup_scene,
-        )
-        .configure_sets(
-            Update,
-            nw_renderer::GameControlSet.run_if(in_state(states::GameState::Singleplayer)),
-        )
-        .run();
+        .add_systems(Update, tick_mods);
+
+    app.run();
     Ok(())
+}
+
+/// Tick all loaded mods.
+fn tick_mods(time: Res<Time>, mut mod_manager: ResMut<ModManager>) {
+    mod_manager.tick_all(time.delta_secs());
 }
