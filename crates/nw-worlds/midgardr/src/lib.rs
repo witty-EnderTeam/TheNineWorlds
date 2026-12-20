@@ -98,24 +98,6 @@ pub fn spawn_scene(
         WorldEntity,
     ));
 
-    let path_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.34, 0.32, 0.30),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(3.2, 0.04, 36.0))),
-        MeshMaterial3d(path_material.clone()),
-        Transform::from_xyz(0.0, 0.01, 4.0),
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(28.0, 0.04, 3.2))),
-        MeshMaterial3d(path_material),
-        Transform::from_xyz(0.0, 0.01, 0.0),
-        WorldEntity,
-    ));
-
     let pine_bark_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.24, 0.16, 0.10),
         perceptual_roughness: 0.9,
@@ -172,7 +154,9 @@ pub fn spawn_scene(
             asset_server.load(GltfAssetLabel::Scene(0).from_asset("models/WoodHouse.glb")),
         ),
         HouseRoot,
-        Transform::from_xyz(10.0, 0.0, 8.0).with_scale(Vec3::splat(2.3)),
+        Transform::from_xyz(10.0, 0.0, 8.0)
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::PI))
+            .with_scale(Vec3::splat(2.3)),
         WorldEntity,
     ));
     commands.spawn((

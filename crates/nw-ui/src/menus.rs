@@ -15,8 +15,7 @@ use tracing::info;
 
 use nw_core::{
     ActiveInteraction, CHAT_MESSAGE_VISIBLE_SECS, ChapterProgress, ChatState, GameState,
-    InteractableKind, NineWorld, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave,
-    WorldState,
+    InteractableKind, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave, WorldState,
 };
 use nw_renderer::CameraLook;
 #[allow(clippy::single_component_path_imports)]
@@ -67,7 +66,7 @@ impl ActiveGameMode {
     fn label(self) -> &'static str {
         match self {
             ActiveGameMode::Singleplayer => "SINGLEPLAYER • MIDGARD",
-            ActiveGameMode::Multiplayer => "MULTIPLAYER • REALM",
+            ActiveGameMode::Multiplayer => "MULTIPLAYER • MIDGARD",
         }
     }
 }
@@ -185,12 +184,7 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 EguiPrimaryContextPass,
-                (
-                    ingame_hud_ui,
-                    chat_ui,
-                    freeze_for_travel_menu,
-                    animation_menu_ui,
-                )
+                (ingame_hud_ui, chat_ui, animation_menu_ui)
                     .run_if(in_state(GameState::Singleplayer)),
             )
             .add_systems(
@@ -200,7 +194,12 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 OnEnter(GameState::Singleplayer),
-                (lock_cursor, on_enter_singleplayer, load_story_on_enter, despawn_menu_camera),
+                (
+                    lock_cursor,
+                    on_enter_singleplayer,
+                    load_story_on_enter,
+                    despawn_menu_camera,
+                ),
             )
             .add_systems(
                 OnEnter(GameState::InGameMultiplayer),
@@ -364,22 +363,24 @@ fn reload_save_on_title(mut save: ResMut<SaveFile>) {
 mod theme {
     use super::Color32;
 
-    pub const BG_DEEP: Color32 = Color32::from_rgb(9, 13, 20);
-    pub const PANEL_BG: Color32 = Color32::from_rgba_premultiplied(15, 21, 31, 238);
-    pub const CARD_BG: Color32 = Color32::from_rgba_premultiplied(19, 27, 40, 210);
-    pub const SCRIM: Color32 = Color32::from_rgba_premultiplied(6, 9, 14, 195);
+    // Pragmata-inspired lunar-technical palette: near-black grounds, cold
+    // cobalt selection bars, pale cyan-white type and a single warning red.
+    pub const BG_DEEP: Color32 = Color32::from_rgb(4, 6, 10);
+    pub const PANEL_BG: Color32 = Color32::from_rgba_premultiplied(8, 12, 19, 238);
+    pub const CARD_BG: Color32 = Color32::from_rgba_premultiplied(10, 15, 23, 222);
+    pub const SCRIM: Color32 = Color32::from_rgba_premultiplied(2, 4, 8, 214);
 
-    pub const GOLD: Color32 = Color32::from_rgb(214, 168, 86);
-    pub const GOLD_BRIGHT: Color32 = Color32::from_rgb(242, 204, 126);
-    pub const FROST: Color32 = Color32::from_rgb(122, 164, 212);
-    pub const CRIMSON: Color32 = Color32::from_rgb(204, 88, 88);
+    pub const ACCENT: Color32 = Color32::from_rgb(26, 92, 255);
+    pub const ACCENT_BRIGHT: Color32 = Color32::from_rgb(122, 176, 255);
+    pub const CYAN: Color32 = Color32::from_rgb(154, 210, 255);
+    pub const DANGER: Color32 = Color32::from_rgb(255, 66, 76);
 
-    pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(238, 232, 218);
-    pub const TEXT_MUTED: Color32 = Color32::from_rgb(142, 156, 178);
-    pub const TEXT_DIM: Color32 = Color32::from_rgb(94, 107, 128);
+    pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(232, 240, 250);
+    pub const TEXT_MUTED: Color32 = Color32::from_rgb(150, 166, 188);
+    pub const TEXT_DIM: Color32 = Color32::from_rgb(84, 98, 118);
 
-    pub const BORDER_SUBTLE: Color32 = Color32::from_rgba_premultiplied(140, 160, 190, 42);
-    pub const BORDER_GOLD: Color32 = Color32::from_rgba_premultiplied(214, 168, 86, 110);
+    pub const BORDER_SUBTLE: Color32 = Color32::from_rgba_premultiplied(150, 190, 255, 34);
+    pub const BORDER_ACCENT: Color32 = Color32::from_rgba_premultiplied(70, 130, 255, 130);
 }
 
 // ============================================================================
@@ -409,6 +410,7 @@ fn title_screen_ui(
 
     let viewport = context.viewport_rect();
     let compact = viewport.width() < 860.0;
+    let short = viewport.height() < 800.0;
     let side_pad = if compact { 28.0 } else { 64.0 };
     let menu_width = (viewport.width() - side_pad * 2.0).clamp(260.0, 390.0);
 
@@ -420,7 +422,10 @@ fn title_screen_ui(
             ui.set_max_size(viewport.size());
 
             egui::Frame::new()
-                .inner_margin(Margin::symmetric(side_pad as i8, 36))
+                .inner_margin(Margin::symmetric(
+                    side_pad as i8,
+                    if short { 18 } else { 36 },
+                ))
                 .show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
 
@@ -428,8 +433,11 @@ fn title_screen_ui(
                         // Left Column: Brand + Primary Navigation
                         ui.vertical(|ui| {
                             ui.set_width(menu_width);
-                            let vertical_offset =
-                                ((viewport.height() - 520.0) * 0.42).clamp(16.0, 180.0);
+                            let vertical_offset = if short {
+                                8.0
+                            } else {
+                                ((viewport.height() - 520.0) * 0.42).clamp(16.0, 180.0)
+                            };
                             ui.add_space(vertical_offset);
 
                             // Game logo above the title text
@@ -445,7 +453,11 @@ fn title_screen_ui(
                                 }
                                 if let Some(tex) = logo.texture.as_ref() {
                                     let max_w = menu_width * 0.92;
-                                    let max_h = (viewport.height() * 0.30).clamp(60.0, 220.0);
+                                    let max_h = if short {
+                                        96.0
+                                    } else {
+                                        (viewport.height() * 0.30).clamp(60.0, 220.0)
+                                    };
                                     let scale = (max_w / tex.size()[0] as f32)
                                         .min(max_h / tex.size()[1] as f32)
                                         .min(1.0);
@@ -464,26 +476,30 @@ fn title_screen_ui(
                             ui.label(
                                 RichText::new("MADE BY THE ENDER TEAM")
                                     .font(FontId::proportional(13.0))
-                                    .color(theme::GOLD)
+                                    .color(theme::ACCENT)
                                     .strong(),
                             );
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new("THE NINE WORLDS")
-                                    .font(FontId::proportional(if compact { 32.0 } else { 42.0 }))
+                                    .font(FontId::proportional(if compact || short {
+                                        32.0
+                                    } else {
+                                        42.0
+                                    }))
                                     .color(theme::TEXT_PRIMARY)
                                     .strong(),
                             );
                             ui.add_space(4.0);
                             ui.label(
-                                RichText::new("Explore The Nine Realms of Norse mythology.")
-                                    .font(FontId::proportional(16.0))
+                                RichText::new("Explore Miðgarðr — glade of runestones and ancient henges.")
+                                    .font(FontId::proportional(if short { 14.0 } else { 16.0 }))
                                     .color(theme::TEXT_MUTED),
                             );
 
-                            ui.add_space(18.0);
-                            draw_rune_divider(ui, menu_width, theme::GOLD);
-                            ui.add_space(22.0);
+                            ui.add_space(if short { 10.0 } else { 18.0 });
+                            draw_rune_divider(ui, menu_width, theme::ACCENT);
+                            ui.add_space(if short { 10.0 } else { 22.0 });
 
                             if rpg_menu_button(
                                 ui,
@@ -491,7 +507,7 @@ fn title_screen_ui(
                                 "Singleplayer",
                                 Some("Enter The Game"),
                                 Some("Enter"),
-                                theme::GOLD,
+                                theme::ACCENT,
                                 true,
                                 true,
                                 menu_width,
@@ -509,7 +525,7 @@ fn title_screen_ui(
                                 "Multiplayer",
                                 Some("Join a Server"),
                                 None,
-                                theme::FROST,
+                                theme::CYAN,
                                 false,
                                 true,
                                 menu_width,
@@ -527,7 +543,7 @@ fn title_screen_ui(
                                 "Settings",
                                 Some("Audio, Controls & Display"),
                                 None,
-                                theme::FROST,
+                                theme::CYAN,
                                 false,
                                 true,
                                 menu_width,
@@ -546,7 +562,7 @@ fn title_screen_ui(
                                 "Mods",
                                 Some("Install & manage mods"),
                                 None,
-                                theme::FROST,
+                                theme::CYAN,
                                 false,
                                 true,
                                 menu_width,
@@ -556,7 +572,7 @@ fn title_screen_ui(
                                 next_state.set(GameState::Mods);
                             }
 
-                            ui.add_space(18.0);
+                            ui.add_space(if short { 8.0 } else { 18.0 });
 
                             if rpg_menu_button(
                                 ui,
@@ -564,7 +580,7 @@ fn title_screen_ui(
                                 "Quit to Desktop",
                                 None,
                                 None,
-                                theme::CRIMSON,
+                                theme::DANGER,
                                 false,
                                 true,
                                 menu_width,
@@ -589,29 +605,28 @@ fn title_screen_ui(
                                     ui.label(
                                         RichText::new("CONTEXT")
                                             .font(FontId::proportional(12.0))
-                                            .color(theme::GOLD)
+                                            .color(theme::ACCENT)
                                             .strong(),
                                     );
                                     ui.add_space(8.0);
                                     ui.label(
                                         RichText::new(
-                                            "The Nine Worlds are a collection of realms connected by the World Tree, Yggdrasil. \
-                                             Each realm is home to unique creatures, landscapes, and mysteries. \
-                                             Embark on a journey through these realms, uncover ancient secrets, \
-                                             and finish this world's story.",
+                                            "Miðgarðr is the world of men — a glade of runestones, ancient henges, \
+                                             and pine-shadowed paths beneath the World Tree. Explore the terrain, \
+                                             commune with its landmarks, and uncover what the old verses remember.",
                                         )
                                         .font(FontId::proportional(13.5))
                                         .color(theme::TEXT_MUTED),
                                     );
 
                                     ui.add_space(14.0);
-                                    draw_rune_divider(ui, 304.0, theme::BORDER_GOLD);
+                                    draw_rune_divider(ui, 304.0, theme::BORDER_ACCENT);
                                     ui.add_space(12.0);
 
                                     ui.label(
                                         RichText::new("CONTROLS")
                                             .font(FontId::proportional(12.0))
-                                            .color(theme::FROST)
+                                            .color(theme::CYAN)
                                             .strong(),
                                     );
                                     ui.add_space(6.0);
@@ -693,7 +708,7 @@ fn mods_screen_ui(
                     next_state.set(GameState::TitleScreen);
                 }
                 ui.add_space(12.0);
-                ui.heading(RichText::new("MODS").color(theme::GOLD_BRIGHT).strong());
+                ui.heading(RichText::new("MODS").color(theme::ACCENT_BRIGHT).strong());
             });
             ui.label(
                 RichText::new(format!(
@@ -816,6 +831,7 @@ fn pause_menu_ui(
     let context = contexts.ctx_mut()?;
     apply_norse_style(context);
     paint_pause_backdrop(context);
+    context.request_repaint();
 
     let viewport = context.viewport_rect();
     let show_side_panel = viewport.width() > 780.0;
@@ -834,7 +850,7 @@ fn pause_menu_ui(
                         ui.label(
                             RichText::new(nav.active_mode.label())
                                 .font(FontId::monospace(11.5))
-                                .color(theme::GOLD),
+                                .color(theme::ACCENT),
                         );
                         ui.add_space(4.0);
                         ui.label(
@@ -845,7 +861,7 @@ fn pause_menu_ui(
                         );
 
                         ui.add_space(12.0);
-                        draw_rune_divider(ui, menu_width, theme::GOLD);
+                        draw_rune_divider(ui, menu_width, theme::ACCENT);
                         ui.add_space(18.0);
 
                         if rpg_menu_button(
@@ -854,7 +870,7 @@ fn pause_menu_ui(
                             "Resume",
                             Some("Return to the world"),
                             Some("Esc"),
-                            theme::GOLD,
+                            theme::ACCENT,
                             true,
                             true,
                             menu_width,
@@ -872,7 +888,7 @@ fn pause_menu_ui(
                             "Settings",
                             Some("Audio, Controls & Display"),
                             None,
-                            theme::FROST,
+                            theme::CYAN,
                             false,
                             true,
                             menu_width,
@@ -892,7 +908,7 @@ fn pause_menu_ui(
                                 "Return to Title",
                                 Some("Leave current session"),
                                 None,
-                                theme::CRIMSON,
+                                theme::DANGER,
                                 false,
                                 true,
                                 menu_width,
@@ -905,8 +921,8 @@ fn pause_menu_ui(
                             // Inline confirmation box prevents accidental exits
                             egui::Frame::new()
                                 .fill(Color32::from_rgba_premultiplied(45, 22, 24, 210))
-                                .stroke(Stroke::new(1.0, theme::CRIMSON))
-                                .corner_radius(CornerRadius::same(6))
+                                .stroke(Stroke::new(1.0, theme::DANGER))
+                                .corner_radius(CornerRadius::same(2))
                                 .inner_margin(Margin::same(12))
                                 .show(ui, |ui| {
                                     ui.set_width(menu_width - 24.0);
@@ -923,7 +939,7 @@ fn pause_menu_ui(
                                             ui,
                                             "confirm_exit_title",
                                             "Confirm",
-                                            theme::CRIMSON,
+                                            theme::DANGER,
                                             half,
                                         )
                                         .clicked()
@@ -968,7 +984,7 @@ fn pause_menu_ui(
                             ui.label(
                                 RichText::new("KEYBINDINGS")
                                     .font(FontId::proportional(12.0))
-                                    .color(theme::GOLD)
+                                    .color(theme::ACCENT)
                                     .strong(),
                             );
                             ui.add_space(10.0);
@@ -988,7 +1004,7 @@ fn pause_menu_ui(
                             ui.label(
                                 RichText::new("SESSION TIP")
                                     .font(FontId::proportional(11.5))
-                                    .color(theme::FROST)
+                                    .color(theme::CYAN)
                                     .strong(),
                             );
                             ui.add_space(4.0);
@@ -1005,7 +1021,7 @@ fn pause_menu_ui(
                             ui.label(
                                 RichText::new("TIP")
                                     .font(FontId::proportional(11.5))
-                                    .color(theme::GOLD)
+                                    .color(theme::ACCENT)
                                     .strong(),
                             );
                             ui.add_space(4.0);
@@ -1022,7 +1038,7 @@ fn pause_menu_ui(
                             ui.label(
                                 RichText::new("TIP")
                                     .font(FontId::proportional(11.5))
-                                    .color(theme::GOLD)
+                                    .color(theme::ACCENT)
                                     .strong(),
                             );
                             ui.add_space(4.0);
@@ -1047,7 +1063,7 @@ fn pause_menu_ui(
                             )
                             .fill(Color32::from_rgba_premultiplied(18, 24, 34, 180))
                             .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                            .corner_radius(CornerRadius::same(4))
+                            .corner_radius(CornerRadius::same(2))
                             .min_size(Vec2::new(230.0, 28.0));
 
                             if ui.add(btn).clicked() {
@@ -1073,6 +1089,7 @@ fn settings_menu_ui(
     mut next_state: ResMut<NextState<GameState>>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
+    context.request_repaint();
     apply_norse_style(context);
 
     if nav.settings_return_to == SettingsReturnTarget::TitleScreen {
@@ -1094,7 +1111,7 @@ fn settings_menu_ui(
                 ui.label(
                     RichText::new("CONFIGURATION")
                         .font(FontId::monospace(11.5))
-                        .color(theme::GOLD),
+                        .color(theme::ACCENT),
                 );
                 ui.add_space(2.0);
                 ui.label(
@@ -1105,7 +1122,7 @@ fn settings_menu_ui(
                 );
 
                 ui.add_space(12.0);
-                draw_rune_divider(ui, panel_width, theme::GOLD);
+                draw_rune_divider(ui, panel_width, theme::ACCENT);
                 ui.add_space(14.0);
 
                 // Category Tabs
@@ -1200,7 +1217,7 @@ fn settings_menu_ui(
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_button(ui, "settings_back", "Back", theme::GOLD, 140.0)
+                        if compact_action_button(ui, "settings_back", "Back", theme::ACCENT, 140.0)
                             .clicked()
                         {
                             settings.save();
@@ -1233,6 +1250,7 @@ fn multiplayer_lobby_ui(
     let context = contexts.ctx_mut()?;
     apply_norse_style(context);
     paint_title_backdrop(context, 0.0);
+    context.request_repaint();
 
     let viewport = context.viewport_rect();
     let panel_width = (viewport.width() - 64.0).clamp(320.0, 520.0);
@@ -1247,7 +1265,7 @@ fn multiplayer_lobby_ui(
                 ui.label(
                     RichText::new("BIFROST REALM NETWORK")
                         .font(FontId::monospace(11.5))
-                        .color(theme::FROST),
+                        .color(theme::CYAN),
                 );
                 ui.add_space(2.0);
                 ui.label(
@@ -1258,7 +1276,7 @@ fn multiplayer_lobby_ui(
                 );
 
                 ui.add_space(12.0);
-                draw_rune_divider(ui, panel_width, theme::FROST);
+                draw_rune_divider(ui, panel_width, theme::CYAN);
                 ui.add_space(16.0);
 
                 norse_card_frame().show(ui, |ui| {
@@ -1316,7 +1334,7 @@ fn multiplayer_lobby_ui(
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(format!(
-                            "Target Realm: {}:{}  •  Relay: Preview Offline",
+                            "Target Server: {}:{}  •  Relay: Preview Offline",
                             config.server_ip, config.server_port
                         ))
                         .font(FontId::monospace(11.5))
@@ -1329,10 +1347,10 @@ fn multiplayer_lobby_ui(
                 rpg_menu_button(
                     ui,
                     "mp_connect",
-                    "Connect to Realm",
+                    "Connect to Server",
                     Some(&format!("Join {}:{}", config.server_ip, config.server_port)),
                     Some("Coming Soon"),
-                    theme::FROST,
+                    theme::CYAN,
                     false,
                     false,
                     panel_width,
@@ -1344,9 +1362,9 @@ fn multiplayer_lobby_ui(
                     ui,
                     "mp_host",
                     "Host Dedicated Server",
-                    Some("Open a realm for allies"),
+                    Some("Open a server for allies"),
                     Some("Coming Soon"),
-                    theme::GOLD,
+                    theme::ACCENT,
                     false,
                     false,
                     panel_width,
@@ -1527,7 +1545,7 @@ fn chat_ui(mut contexts: EguiContexts, time: Res<Time>, mut chat: ResMut<ChatSta
             egui::Frame::new()
                 .fill(Color32::from_rgba_premultiplied(12, 16, 24, 200))
                 .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     let bar_width = (viewport.width() * 0.55).clamp(360.0, 720.0);
@@ -1536,7 +1554,7 @@ fn chat_ui(mut contexts: EguiContexts, time: Res<Time>, mut chat: ResMut<ChatSta
                         ui.label(
                             RichText::new("Chat")
                                 .font(FontId::proportional(12.0))
-                                .color(theme::GOLD),
+                                .color(theme::ACCENT),
                         );
                         let edit = egui::TextEdit::singleline(&mut chat.draft)
                             .id(Id::new("ingame_chat_input"))
@@ -1571,37 +1589,6 @@ fn chat_ui(mut contexts: EguiContexts, time: Res<Time>, mut chat: ResMut<ChatSta
     Ok(())
 }
 
-/// While the Traveler's Gate (Yggdrasil Pillar) menu is open the player must
-/// be immobile and the mouse must be visible so they can click the world
-/// buttons. Restores normal grab state when the menu closes.
-fn freeze_for_travel_menu(
-    interaction: Res<ActiveInteraction>,
-    mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>,
-    mut physics: ResMut<nw_renderer::PlayerPhysics>,
-) {
-    let menu_open = interaction
-        .active_dialogue
-        .as_ref()
-        .is_some_and(|d| d.kind == InteractableKind::YggdrasilPillar);
-
-    for mut cursor in &mut cursor_options {
-        if menu_open {
-            cursor.visible = true;
-            cursor.grab_mode = CursorGrabMode::None;
-        } else {
-            cursor.visible = false;
-            cursor.grab_mode = CursorGrabMode::Locked;
-        }
-    }
-
-    if menu_open {
-        // Immobilize the player while the menu is open
-        if let Err(e) = physics.freeze() {
-            error!("Could not freeze player during travel menu: {e}");
-        }
-    }
-}
-
 // ============================================================================
 // Custom Backdrops & Norse UI Primitives
 // ============================================================================
@@ -1611,28 +1598,54 @@ fn apply_norse_style(ctx: &egui::Context) {
     ctx.all_styles_mut(|style| {
         style.visuals.dark_mode = true;
         style.visuals.override_text_color = Some(theme::TEXT_PRIMARY);
-        style.visuals.extreme_bg_color = Color32::from_rgb(12, 17, 26);
-        style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(24, 33, 47);
-        style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(33, 45, 64);
-        style.visuals.widgets.active.bg_fill = theme::GOLD;
-        style.visuals.selection.bg_fill = Color32::from_rgba_premultiplied(214, 168, 86, 80);
-        style.visuals.selection.stroke = Stroke::new(1.0, theme::GOLD);
+        style.visuals.extreme_bg_color = Color32::from_rgb(5, 8, 13);
+        style.visuals.faint_bg_color = Color32::from_rgb(10, 15, 23);
+        style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, theme::BORDER_SUBTLE);
+        style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, theme::TEXT_MUTED);
+        style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(14, 21, 33);
+        style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, theme::BORDER_SUBTLE);
+        style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, theme::TEXT_MUTED);
+        style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(22, 38, 68);
+        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, theme::BORDER_ACCENT);
+        style.visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, theme::TEXT_PRIMARY);
+        style.visuals.widgets.active.bg_fill = theme::ACCENT;
+        style.visuals.widgets.active.bg_stroke = Stroke::new(1.0, theme::ACCENT_BRIGHT);
+        style.visuals.widgets.open.bg_fill = Color32::from_rgb(18, 30, 54);
+        style.visuals.selection.bg_fill = Color32::from_rgba_premultiplied(26, 92, 255, 120);
+        style.visuals.selection.stroke = Stroke::new(1.0, theme::ACCENT_BRIGHT);
+        style.visuals.window_fill = theme::PANEL_BG;
+        style.visuals.window_stroke = Stroke::new(1.0, theme::BORDER_ACCENT);
+        style.visuals.window_corner_radius = CornerRadius::same(2);
+        style.visuals.menu_corner_radius = CornerRadius::same(2);
+        // Pragmata's controls read as thin sharp-edged technical gauges.
+        style.visuals.slider_trailing_fill = true;
     });
 }
-fn norse_modal_frame() -> egui::Frame {
+
+/// Sharp-edged translucent panel used for the main modal windows.
+fn pragma_modal_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(theme::PANEL_BG)
-        .stroke(Stroke::new(1.2, theme::BORDER_GOLD))
-        .corner_radius(CornerRadius::same(10))
+        .stroke(Stroke::new(1.0, theme::BORDER_ACCENT))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::same(28))
 }
 
-fn norse_card_frame() -> egui::Frame {
+/// Flat row/card frame with a barely-there cold hairline border.
+fn pragma_row_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(theme::CARD_BG)
         .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::same(16))
+}
+
+fn norse_modal_frame() -> egui::Frame {
+    pragma_modal_frame()
+}
+
+fn norse_card_frame() -> egui::Frame {
+    pragma_row_frame()
 }
 
 fn paint_title_backdrop(ctx: &egui::Context, time_secs: f32) {
@@ -1776,17 +1789,17 @@ fn rpg_menu_button(
     }
 
     let bg = if !enabled {
-        Color32::from_rgba_premultiplied(18, 24, 34, 160)
+        Color32::from_rgba_premultiplied(8, 12, 19, 160)
     } else if primary {
         lerp_color(
-            Color32::from_rgb(30, 36, 46),
-            Color32::from_rgb(46, 52, 62),
+            Color32::from_rgb(15, 30, 58),
+            Color32::from_rgb(24, 50, 98),
             hover_t,
         )
     } else {
         lerp_color(
-            Color32::from_rgb(19, 26, 37),
-            Color32::from_rgb(29, 39, 54),
+            Color32::from_rgb(9, 14, 22),
+            Color32::from_rgb(17, 30, 54),
             hover_t,
         )
     };
@@ -1804,10 +1817,10 @@ fn rpg_menu_button(
     };
 
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(6), bg);
+    painter.rect_filled(rect, CornerRadius::same(2), bg);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(6),
+        CornerRadius::same(2),
         Stroke::new(1.0, border_color),
         StrokeKind::Inside,
     );
@@ -1816,18 +1829,18 @@ fn rpg_menu_button(
     let bar_alpha = if !enabled {
         50
     } else if primary {
-        220
+        255
     } else {
-        (80.0 + hover_t * 175.0) as u8
+        (70.0 + hover_t * 185.0) as u8
     };
     let bar_width = 3.0 + hover_t * 2.0;
     let bar_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 1.0, rect.top() + 6.0),
-        Pos2::new(rect.left() + 1.0 + bar_width, rect.bottom() - 6.0),
+        Pos2::new(rect.left(), rect.top()),
+        Pos2::new(rect.left() + bar_width, rect.bottom()),
     );
     painter.rect_filled(
         bar_rect,
-        CornerRadius::same(2),
+        CornerRadius::ZERO,
         Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), bar_alpha),
     );
 
@@ -1837,7 +1850,7 @@ fn rpg_menu_button(
     } else if primary || hover_t > 0.3 {
         theme::TEXT_PRIMARY
     } else {
-        Color32::from_rgb(214, 212, 206)
+        Color32::from_rgb(206, 218, 234)
     };
 
     if let Some(sub) = subtitle {
@@ -1873,7 +1886,7 @@ fn rpg_menu_button(
         let badge_color = if !enabled {
             theme::TEXT_DIM
         } else if primary {
-            theme::GOLD_BRIGHT
+            theme::ACCENT_BRIGHT
         } else {
             theme::TEXT_MUTED
         };
@@ -1906,17 +1919,17 @@ fn compact_action_button(
     }
 
     let bg = lerp_color(
-        Color32::from_rgb(23, 30, 42),
-        Color32::from_rgb(36, 46, 62),
+        Color32::from_rgb(11, 17, 27),
+        Color32::from_rgb(24, 42, 74),
         hover_t,
     );
     let border = lerp_color(theme::BORDER_SUBTLE, accent, 0.35 + hover_t * 0.65);
 
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(5), bg);
+    painter.rect_filled(rect, CornerRadius::same(2), bg);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(5),
+        CornerRadius::same(2),
         Stroke::new(1.0, border),
         StrokeKind::Inside,
     );
@@ -1938,24 +1951,24 @@ fn tab_button(ui: &mut egui::Ui, label: &str, selected: bool, width: f32) -> egu
     }
 
     let bg = if selected {
-        Color32::from_rgba_premultiplied(214, 168, 86, 36)
+        Color32::from_rgba_premultiplied(26, 92, 255, 90)
     } else if response.hovered() {
-        Color32::from_rgb(28, 37, 50)
+        Color32::from_rgb(20, 34, 60)
     } else {
-        Color32::from_rgb(18, 24, 34)
+        Color32::from_rgb(9, 14, 22)
     };
 
     let border = if selected {
-        theme::GOLD
+        theme::ACCENT
     } else {
         theme::BORDER_SUBTLE
     };
 
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(5), bg);
+    painter.rect_filled(rect, CornerRadius::same(2), bg);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(5),
+        CornerRadius::same(2),
         Stroke::new(1.0, border),
         StrokeKind::Inside,
     );
@@ -1965,7 +1978,7 @@ fn tab_button(ui: &mut egui::Ui, label: &str, selected: bool, width: f32) -> egu
         label,
         FontId::proportional(13.5),
         if selected {
-            theme::GOLD_BRIGHT
+            theme::ACCENT_BRIGHT
         } else {
             theme::TEXT_MUTED
         },
@@ -1975,38 +1988,39 @@ fn tab_button(ui: &mut egui::Ui, label: &str, selected: bool, width: f32) -> egu
 }
 
 fn draw_rune_divider(ui: &mut egui::Ui, width: f32, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 10.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::hover());
     let painter = ui.painter();
     let mid_y = rect.center().y;
     let cx = rect.center().x;
-    let diamond_r = 4.0;
 
-    let line_color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 120);
+    let line_color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 95);
     painter.line_segment(
         [
             Pos2::new(rect.left(), mid_y),
-            Pos2::new(cx - diamond_r - 6.0, mid_y),
-        ],
-        Stroke::new(1.0, line_color),
-    );
-    painter.line_segment(
-        [
-            Pos2::new(cx + diamond_r + 6.0, mid_y),
             Pos2::new(rect.right(), mid_y),
         ],
         Stroke::new(1.0, line_color),
     );
-
-    // Center diamond emblem
-    let top = Pos2::new(cx, mid_y - diamond_r);
-    let right = Pos2::new(cx + diamond_r, mid_y);
-    let bottom = Pos2::new(cx, mid_y + diamond_r);
-    let left = Pos2::new(cx - diamond_r, mid_y);
-    let stroke = Stroke::new(1.2, color);
-    painter.line_segment([top, right], stroke);
-    painter.line_segment([right, bottom], stroke);
-    painter.line_segment([bottom, left], stroke);
-    painter.line_segment([left, top], stroke);
+    // Small technical tick in the middle, echoing Pragmata's gauge markers.
+    painter.rect_filled(
+        Rect::from_center_size(Pos2::new(cx, mid_y), Vec2::new(18.0, 2.0)),
+        CornerRadius::ZERO,
+        color,
+    );
+    painter.line_segment(
+        [
+            Pos2::new(cx - 26.0, mid_y - 3.0),
+            Pos2::new(cx - 26.0, mid_y + 3.0),
+        ],
+        Stroke::new(1.0, color),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(cx + 26.0, mid_y - 3.0),
+            Pos2::new(cx + 26.0, mid_y + 3.0),
+        ],
+        Stroke::new(1.0, color),
+    );
 }
 
 fn control_row(ui: &mut egui::Ui, action: &str, binding: &str) {
@@ -2018,9 +2032,9 @@ fn control_row(ui: &mut egui::Ui, action: &str, binding: &str) {
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             egui::Frame::new()
-                .fill(Color32::from_rgb(26, 35, 48))
+                .fill(Color32::from_rgb(7, 11, 18))
                 .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(4))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(8, 2))
                 .show(ui, |ui| {
                     ui.label(
@@ -2057,7 +2071,7 @@ fn setting_slider(
             ui.label(
                 RichText::new(format_val(*value))
                     .font(FontId::monospace(12.5))
-                    .color(theme::GOLD_BRIGHT),
+                    .color(theme::ACCENT_BRIGHT),
             );
         });
     });
@@ -2087,28 +2101,10 @@ fn ingame_hud_ui(
     mut interaction: ResMut<ActiveInteraction>,
     knowledge: Res<RuneKnowledge>,
     look: Res<CameraLook>,
-    mut world_state: ResMut<WorldState>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
+    context.request_repaint();
     let viewport = context.viewport_rect();
-
-    // Teleport Menu — opens when interacting with Yggdrasil Pillar
-    if interaction
-        .active_dialogue
-        .as_ref()
-        .is_some_and(|d| d.kind == InteractableKind::YggdrasilPillar)
-    {
-        let dialogue = interaction.active_dialogue.clone().unwrap();
-        teleport_menu_ui(
-            context,
-            viewport,
-            &mut world_state,
-            &mut interaction,
-            &dialogue,
-            &knowledge,
-        );
-        return Ok(());
-    }
 
     // Mythic Figure (Statue) Modal — opens when interacting with statues
     if interaction
@@ -2128,8 +2124,8 @@ fn ingame_hud_ui(
         .show(context, |ui| {
             egui::Frame::new()
                 .fill(theme::PANEL_BG)
-                .stroke(Stroke::new(1.0, theme::BORDER_GOLD))
-                .corner_radius(CornerRadius::same(6))
+                .stroke(Stroke::new(1.0, theme::BORDER_ACCENT))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(14, 6))
                 .show(ui, |ui| {
                     ui.set_width(332.0);
@@ -2143,21 +2139,21 @@ fn ingame_hud_ui(
                         let mid_y = rect.center().y;
                         let yaw_deg = (-look.yaw.to_degrees()).rem_euclid(360.0);
 
-                        // Center pointer marker (gold triangle)
+                        // Center pointer marker (pale cyan caret)
                         let marker_top = Pos2::new(center_x, rect.top());
                         let marker_left = Pos2::new(center_x - 4.5, rect.top() + 6.0);
                         let marker_right = Pos2::new(center_x + 4.5, rect.top() + 6.0);
                         painter.line_segment(
                             [marker_top, marker_left],
-                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                            Stroke::new(1.4, theme::ACCENT_BRIGHT),
                         );
                         painter.line_segment(
                             [marker_left, marker_right],
-                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                            Stroke::new(1.4, theme::ACCENT_BRIGHT),
                         );
                         painter.line_segment(
                             [marker_right, marker_top],
-                            Stroke::new(1.4, theme::GOLD_BRIGHT),
+                            Stroke::new(1.4, theme::ACCENT_BRIGHT),
                         );
 
                         // Visible range +/- 60 degrees (120 degree field of view)
@@ -2199,7 +2195,7 @@ fn ingame_hud_ui(
                                                 10.0
                                             }),
                                             if is_cardinal {
-                                                theme::GOLD_BRIGHT
+                                                theme::ACCENT_BRIGHT
                                             } else {
                                                 theme::TEXT_MUTED
                                             },
@@ -2218,7 +2214,7 @@ fn ingame_hud_ui(
                         ui.label(
                             RichText::new("MIÐGARÐR • GLADE OF THE RUNESTONES")
                                 .font(FontId::proportional(11.0))
-                                .color(theme::GOLD),
+                                .color(theme::ACCENT),
                         );
                     });
                 });
@@ -2232,7 +2228,7 @@ fn ingame_hud_ui(
             egui::Frame::new()
                 .fill(theme::PANEL_BG)
                 .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
                     ui.set_width(200.0);
@@ -2242,7 +2238,7 @@ fn ingame_hud_ui(
                         ui.label(
                             RichText::new("HP")
                                 .font(FontId::monospace(11.0))
-                                .color(theme::CRIMSON),
+                                .color(theme::DANGER),
                         );
                         let (rect, _) =
                             ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
@@ -2283,7 +2279,7 @@ fn ingame_hud_ui(
                         ui.label(
                             RichText::new("SP")
                                 .font(FontId::monospace(11.0))
-                                .color(theme::GOLD),
+                                .color(theme::ACCENT),
                         );
                         let (rect, _) =
                             ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
@@ -2301,9 +2297,9 @@ fn ingame_hud_ui(
                         let bar_color = if stats.is_exhausted {
                             Color32::from_rgb(180, 110, 40)
                         } else if stats.is_sprinting {
-                            theme::GOLD_BRIGHT
+                            theme::ACCENT_BRIGHT
                         } else {
-                            theme::GOLD
+                            theme::ACCENT
                         };
                         painter.rect_filled(fill_rect, CornerRadius::same(3), bar_color);
                         painter.rect_stroke(
@@ -2326,7 +2322,7 @@ fn ingame_hud_ui(
                         ui.label(
                             RichText::new(format!("⚡ {}", blessing))
                                 .font(FontId::proportional(11.0))
-                                .color(theme::GOLD_BRIGHT),
+                                .color(theme::ACCENT_BRIGHT),
                         );
                     }
                 });
@@ -2345,15 +2341,15 @@ fn ingame_hud_ui(
             .show(context, |ui| {
                 egui::Frame::new()
                     .fill(theme::PANEL_BG)
-                    .stroke(Stroke::new(1.2, theme::GOLD))
-                    .corner_radius(CornerRadius::same(6))
+                    .stroke(Stroke::new(1.2, theme::ACCENT))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(Margin::symmetric(16, 8))
                     .show(ui, |ui| {
                         ui.set_width(308.0);
                         ui.horizontal(|ui| {
                             egui::Frame::new()
-                                .fill(theme::GOLD)
-                                .corner_radius(CornerRadius::same(4))
+                                .fill(theme::ACCENT)
+                                .corner_radius(CornerRadius::same(2))
                                 .inner_margin(Margin::symmetric(6, 2))
                                 .show(ui, |ui| {
                                     ui.label(
@@ -2368,7 +2364,7 @@ fn ingame_hud_ui(
                                 ui.label(
                                     RichText::new(title)
                                         .font(FontId::proportional(12.5))
-                                        .color(theme::GOLD_BRIGHT)
+                                        .color(theme::ACCENT_BRIGHT)
                                         .strong(),
                                 );
                                 ui.label(
@@ -2400,8 +2396,8 @@ fn ingame_hud_ui(
             .show(context, |ui| {
                 egui::Frame::new()
                     .fill(theme::CARD_BG)
-                    .stroke(Stroke::new(1.4, theme::GOLD))
-                    .corner_radius(CornerRadius::same(8))
+                    .stroke(Stroke::new(1.4, theme::ACCENT))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(Margin::symmetric(24, 20))
                     .show(ui, |ui| {
                         ui.set_width(modal_width);
@@ -2410,31 +2406,31 @@ fn ingame_hud_ui(
                             ui.label(
                                 RichText::new(dialogue.rune_symbol)
                                     .font(FontId::proportional(34.0))
-                                    .color(theme::GOLD_BRIGHT),
+                                    .color(theme::ACCENT_BRIGHT),
                             );
                             ui.add_space(2.0);
                             ui.label(
                                 RichText::new(dialogue.title)
                                     .font(FontId::proportional(17.0))
-                                    .color(theme::GOLD)
+                                    .color(theme::ACCENT)
                                     .strong(),
                             );
                             ui.add_space(8.0);
-                            draw_rune_divider(ui, 380.0, theme::GOLD);
+                            draw_rune_divider(ui, 380.0, theme::ACCENT);
                             ui.add_space(10.0);
 
                             // Stanza box
                             egui::Frame::new()
                                 .fill(Color32::from_rgb(14, 20, 29))
                                 .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                                .corner_radius(CornerRadius::same(4))
+                                .corner_radius(CornerRadius::same(2))
                                 .inner_margin(Margin::symmetric(14, 10))
                                 .show(ui, |ui| {
                                     ui.set_width(440.0);
                                     ui.label(
                                         RichText::new(dialogue.poem_stanza)
                                             .font(FontId::proportional(12.5))
-                                            .color(theme::FROST)
+                                            .color(theme::CYAN)
                                             .italics(),
                                     );
                                 });
@@ -2451,7 +2447,7 @@ fn ingame_hud_ui(
                                 ui,
                                 "absorb_wisdom_btn",
                                 "ᛞ  ABSORB WISDOM & CONTINUE",
-                                theme::GOLD,
+                                theme::ACCENT,
                                 260.0,
                             )
                             .clicked()
@@ -2475,7 +2471,7 @@ fn ingame_hud_ui(
                 egui::Frame::new()
                     .fill(Color32::from_rgba_premultiplied(12, 16, 24, 210))
                     .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                    .corner_radius(CornerRadius::same(5))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(Margin::symmetric(12, 5))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -2492,7 +2488,7 @@ fn ingame_hud_ui(
                                 ui.label(
                                     RichText::new(key)
                                         .font(FontId::monospace(10.5))
-                                        .color(theme::GOLD),
+                                        .color(theme::ACCENT),
                                 );
                                 ui.label(
                                     RichText::new(act)
@@ -2507,156 +2503,6 @@ fn ingame_hud_ui(
     }
 
     Ok(())
-}
-
-// ============================================================================
-// Teleport Menu — Traveler's Gate
-// ============================================================================
-
-fn teleport_menu_ui(
-    context: &egui::Context,
-    viewport: Rect,
-    world_state: &mut WorldState,
-    interaction: &mut ActiveInteraction,
-    dialogue: &nw_core::RuneDialogue,
-    knowledge: &RuneKnowledge,
-) {
-    // Check if this is the first time visiting this pillar
-    let first_visit = !knowledge.has_discovered("YggdrasilPillar");
-
-    // Scrim overlay
-    let painter = context.layer_painter(LayerId::new(Order::Middle, Id::new("teleport_scrim")));
-    painter.rect_filled(viewport, 0.0, theme::SCRIM);
-
-    // Position at bottom half of screen
-    let modal_width = 480.0;
-    let modal_height = 500.0;
-    let x = viewport.center().x - modal_width / 2.0;
-    let y = viewport.height() - modal_height - 40.0;
-
-    egui::Area::new(Id::new("travelers_gate"))
-        .fixed_pos(Pos2::new(x, y))
-        .order(Order::Foreground)
-        .show(context, |ui| {
-            egui::Frame::new()
-                .fill(theme::CARD_BG)
-                .stroke(Stroke::new(1.5, theme::FROST))
-                .corner_radius(CornerRadius::same(8))
-                .inner_margin(Margin::symmetric(28, 22))
-                .show(ui, |ui| {
-                    ui.set_width(modal_width);
-
-                    // Title header - different text for first visit vs repeat visits
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(dialogue.rune_symbol)
-                                .font(FontId::proportional(26.0))
-                                .color(theme::FROST),
-                        );
-                        ui.vertical(|ui| {
-                            let title_text = if first_visit {
-                                "You found the World Pillar"
-                            } else {
-                                "..."
-                            };
-                            ui.label(
-                                RichText::new(title_text)
-                                    .font(FontId::proportional(18.0))
-                                    .color(theme::TEXT_PRIMARY)
-                                    .strong(),
-                            );
-                            ui.label(
-                                RichText::new("Press [↑↓←→] to navigate realms, [Enter] to travel, [Esc] to exit")
-                                    .font(FontId::proportional(12.0))
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        });
-                    });
-
-                    ui.separator();
-                    ui.add_space(8.0);
-
-                    // 3x3 World grid
-                    let current = world_state.player_position.world;
-                    let worlds = NineWorld::ALL;
-
-                    ui.columns(3, |cols| {
-                        for (i, world) in worlds.iter().enumerate() {
-                            let col = &mut cols[i % 3];
-                            let is_current = *world == current;
-
-                            let fill = if is_current {
-                                Color32::from_rgba_premultiplied(122, 164, 212, 40)
-                            } else {
-                                Color32::from_rgba_premultiplied(25, 35, 50, 150)
-                            };
-
-                            let stroke = if is_current {
-                                Stroke::new(1.5, theme::FROST)
-                            } else {
-                                Stroke::new(0.8, theme::BORDER_SUBTLE)
-                            };
-
-                            egui::Frame::new()
-                                .fill(fill)
-                                .stroke(stroke)
-                                .corner_radius(CornerRadius::same(6))
-                                .inner_margin(Margin::symmetric(10, 8))
-                                .show(col, |ui| {
-                                    let btn = egui::Button::new(
-                                        RichText::new(world.name())
-                                            .font(FontId::proportional(13.0))
-                                            .color(if is_current {
-                                                theme::FROST
-                                            } else {
-                                                theme::TEXT_PRIMARY
-                                            })
-                                            .strong(),
-                                    )
-                                    .min_size(Vec2::new(130.0, 28.0));
-
-                                    let resp = ui.add(btn);
-                                    if resp.clicked() && !is_current {
-                                        world_state.travel_request = Some(*world);
-                                        interaction.active_dialogue = None;
-                                    }
-
-                                    ui.label(
-                                        RichText::new(world.description())
-                                            .font(FontId::proportional(9.5))
-                                            .color(theme::TEXT_DIM),
-                                    );
-
-                                    if is_current {
-                                        ui.label(
-                                            RichText::new("(Current)")
-                                                .font(FontId::monospace(9.0))
-                                                .color(theme::GOLD),
-                                        );
-                                    }
-                                });
-                        }
-                    });
-
-                    ui.add_space(12.0);
-
-                    // Close button
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("[ Esc ] Close the Gate")
-                                    .font(FontId::proportional(12.0))
-                                    .color(theme::TEXT_MUTED),
-                            )
-                            .min_size(Vec2::new(200.0, 28.0)),
-                        )
-                        .clicked()
-                    {
-                        world_state.travel_request = None;
-                        interaction.active_dialogue = None;
-                    }
-                });
-        });
 }
 
 // ============================================================================
@@ -2689,8 +2535,8 @@ fn mythic_figure_modal_ui(
         .show(context, |ui| {
             egui::Frame::new()
                 .fill(theme::CARD_BG)
-                .stroke(Stroke::new(1.4, theme::FROST))
-                .corner_radius(CornerRadius::same(8))
+                .stroke(Stroke::new(1.4, theme::CYAN))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(24, 20))
                 .show(ui, |ui| {
                     ui.set_width(modal_width);
@@ -2699,7 +2545,7 @@ fn mythic_figure_modal_ui(
                         ui.label(
                             RichText::new(dialogue.rune_symbol)
                                 .font(FontId::proportional(34.0))
-                                .color(theme::FROST),
+                                .color(theme::CYAN),
                         );
                         ui.add_space(2.0);
                         // Different title for first visit vs repeat visits
@@ -2711,25 +2557,25 @@ fn mythic_figure_modal_ui(
                         ui.label(
                             RichText::new(title_text)
                                 .font(FontId::proportional(17.0))
-                                .color(theme::FROST)
+                                .color(theme::CYAN)
                                 .strong(),
                         );
                         ui.add_space(8.0);
-                        draw_rune_divider(ui, 380.0, theme::FROST);
+                        draw_rune_divider(ui, 380.0, theme::CYAN);
                         ui.add_space(10.0);
 
                         // Stanza box
                         egui::Frame::new()
                             .fill(Color32::from_rgb(14, 20, 29))
                             .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                            .corner_radius(CornerRadius::same(4))
+                            .corner_radius(CornerRadius::same(2))
                             .inner_margin(Margin::symmetric(14, 10))
                             .show(ui, |ui| {
                                 ui.set_width(440.0);
                                 ui.label(
                                     RichText::new(dialogue.poem_stanza)
                                         .font(FontId::proportional(12.5))
-                                        .color(theme::FROST)
+                                        .color(theme::CYAN)
                                         .italics(),
                                 );
                             });
@@ -2746,7 +2592,7 @@ fn mythic_figure_modal_ui(
                             ui,
                             "depart_statue_btn",
                             "⛨  DEPART FROM THE STATUE",
-                            theme::FROST,
+                            theme::CYAN,
                             260.0,
                         )
                         .clicked()
@@ -2786,8 +2632,8 @@ fn animation_menu_ui(
         .show(context, |ui| {
             egui::Frame::new()
                 .fill(theme::PANEL_BG)
-                .stroke(Stroke::new(1.0, theme::FROST))
-                .corner_radius(CornerRadius::same(6))
+                .stroke(Stroke::new(1.0, theme::CYAN))
+                .corner_radius(CornerRadius::same(2))
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.set_width(200.0);
@@ -2796,7 +2642,7 @@ fn animation_menu_ui(
                         ui.label(
                             RichText::new("ANIMATION")
                                 .font(FontId::proportional(11.0))
-                                .color(theme::GOLD)
+                                .color(theme::ACCENT)
                                 .strong(),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2830,7 +2676,7 @@ fn animation_menu_ui(
                             RichText::new(format!("{}  {}", pose.icon(), pose.label()))
                                 .font(FontId::proportional(12.0))
                                 .color(if selected {
-                                    theme::FROST
+                                    theme::CYAN
                                 } else {
                                     theme::TEXT_PRIMARY
                                 }),
@@ -2842,7 +2688,7 @@ fn animation_menu_ui(
                             Color32::TRANSPARENT
                         })
                         .stroke(if selected {
-                            Stroke::new(1.0, theme::FROST)
+                            Stroke::new(1.0, theme::CYAN)
                         } else {
                             Stroke::new(0.5, theme::BORDER_SUBTLE)
                         });

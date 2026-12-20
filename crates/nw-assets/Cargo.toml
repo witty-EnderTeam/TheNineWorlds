@@ -1,0 +1,15 @@
+[package]
+name = "nw-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["dynamic_linking"] }
+bevy_gltf = { workspace = true }
+image = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true }
+walkdir = "2"

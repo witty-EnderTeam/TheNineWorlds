@@ -7,5 +7,5 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-nw-mod-api = { path = "../../crates/nw-mod-api" }
+nw-mod-api = { path = "../../crates/mod_loader/nw-mod-api" }
 stabby = { workspace = true }

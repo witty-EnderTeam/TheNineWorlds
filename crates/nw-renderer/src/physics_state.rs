@@ -1,7 +1,6 @@
 #![allow(clippy::items_after_test_module)]
 
 use bevy::prelude::*;
-use nw_core::NineWorld;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs;
@@ -92,7 +91,10 @@ impl Default for CameraLook {
 
 #[cfg(test)]
 mod tests {
-    use super::PlayerCameraMode;
+    use super::{PhysicsClock, PlayerCameraMode};
+    use bevy::prelude::Vec3;
+
+    const FIXED_STEP: f32 = 1.0 / 60.0;
 
     #[test]
     fn camera_modes_cycle_in_f5_order() {
@@ -107,6 +109,41 @@ mod tests {
         assert_eq!(
             PlayerCameraMode::FacingPlayer.next(),
             PlayerCameraMode::ThirdPerson
+        );
+    }
+
+    #[test]
+    fn render_position_interpolates_between_fixed_physics_steps() {
+        let mut clock = PhysicsClock::default();
+        clock.reset_interpolation(Vec3::new(0.0, 0.0, 0.0));
+        clock.accumulator = 0.5 * FIXED_STEP;
+
+        assert_eq!(clock.update_render_position(FIXED_STEP), Some(Vec3::ZERO));
+
+        clock.record_step_position(Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(
+            clock.update_render_position(FIXED_STEP),
+            Some(Vec3::new(0.5, 0.0, 0.0))
+        );
+
+        clock.accumulator = FIXED_STEP;
+        assert_eq!(
+            clock.update_render_position(FIXED_STEP),
+            Some(Vec3::new(1.0, 0.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn external_teleport_resets_interpolation_history() {
+        let mut clock = PhysicsClock::default();
+        clock.reset_interpolation(Vec3::new(0.0, 0.0, 0.0));
+        clock.record_step_position(Vec3::new(1.0, 0.0, 0.0));
+        clock.accumulator = 0.0;
+
+        clock.sync_authoritative_position(Vec3::new(50.0, 10.0, -20.0));
+        assert_eq!(
+            clock.update_render_position(FIXED_STEP),
+            Some(Vec3::new(50.0, 10.0, -20.0))
         );
     }
 }
@@ -126,12 +163,6 @@ pub struct AvatarAnimation {
 #[derive(Component)]
 pub struct FireLight {
     pub base_illuminance: f32,
-}
-
-/// Resource that signals the scene needs to be rebuilt for a new world.
-#[derive(Resource, Default)]
-pub struct WorldNeedsReload {
-    pub pending: Option<NineWorld>,
 }
 
 /// Physics timing settings (target/min/max Hz), saved to physics.json.
@@ -185,10 +216,58 @@ impl PhysicsSettings {
     }
 }
 
-/// Fixed-step physics accumulator.
+/// Fixed-step physics accumulator and render interpolation state.
 #[derive(Resource, Default)]
 pub struct PhysicsClock {
     pub accumulator: f32,
+    pub previous_position: Option<Vec3>,
+    pub current_position: Option<Vec3>,
+    pub render_position: Option<Vec3>,
+}
+
+impl PhysicsClock {
+    /// Resets interpolation history after a spawn or external teleport.
+    pub fn reset_interpolation(&mut self, position: Vec3) {
+        self.previous_position = Some(position);
+        self.current_position = Some(position);
+        self.render_position = Some(position);
+    }
+
+    /// Keeps interpolation history aligned when physics is teleported from outside the step loop.
+    pub fn sync_authoritative_position(&mut self, position: Vec3) {
+        let matches_current = self
+            .current_position
+            .is_some_and(|current| current.distance_squared(position) <= 1e-10);
+        if !matches_current {
+            self.reset_interpolation(position);
+        }
+    }
+
+    /// Advances interpolation history after one fixed physics step.
+    pub fn record_step_position(&mut self, position: Vec3) {
+        if self.current_position.is_none() {
+            self.reset_interpolation(position);
+            return;
+        }
+        self.previous_position = self.current_position;
+        self.current_position = Some(position);
+    }
+
+    /// Returns the smoothed render position for the current frame.
+    pub fn update_render_position(&mut self, fixed_step_secs: f32) -> Option<Vec3> {
+        let alpha = if fixed_step_secs > 0.0 {
+            (self.accumulator / fixed_step_secs).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let position = match (self.previous_position, self.current_position) {
+            (Some(previous), Some(current)) => previous.lerp(current, alpha),
+            (None, Some(current)) | (Some(current), None) => current,
+            (None, None) => return None,
+        };
+        self.render_position = Some(position);
+        Some(position)
+    }
 }
 
 /// Tracks double-tap-W sprint and crouch input state.

@@ -2,8 +2,7 @@
 
 use crate::save::{GameSettings, PhysicsSettings};
 use crate::world::{
-    ActiveInteraction, Interactable, InteractableKind, RuneDialogue, WorldNeedsReload, WorldState,
-    despawn_and_reload_system, flicker_fire_light, handle_world_travel,
+    ActiveInteraction, Interactable, InteractableKind, RuneDialogue, WorldState, flicker_fire_light,
 };
 use bevy::{
     app::AppExit,
@@ -64,7 +63,6 @@ impl Plugin for PlayerPlugin {
             .init_resource::<ActiveInteraction>()
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
-            .init_resource::<WorldNeedsReload>()
             .insert_resource(PhysicsSettings::load_or_default())
             .add_systems(
                 Update,
@@ -73,8 +71,6 @@ impl Plugin for PlayerPlugin {
                     animate_avatar,
                     flicker_fire_light,
                     detect_interactions,
-                    handle_world_travel,
-                    despawn_and_reload_system,
                 )
                     .in_set(GameControlSet),
             );
@@ -411,19 +407,6 @@ pub fn detect_interactions(
                         poem_stanza: "Eldur er beztr með ýta sonum ok sólar sýn,\nheilyndi sitt, ef maðr hafa náir,\nán við löst at lifa.\n\n\"Fire is best among the sons of men, and the sight of the sun,\ngood health, if a man may have it, and to live without a shame.\"",
                         description: "The sacred brazier burns with the eternal embers of Múspellheimr. Your spirit is reinvigorated: Health and Stamina have been fully restored, and Thor's blessing grants you swiftness across the realm.",
                         kind: InteractableKind::AltarOfTheAesir,
-                    });
-                }
-                InteractableKind::YggdrasilPillar => {
-                    let first_visit = !knowledge.has_discovered("YggdrasilPillar");
-                    if first_visit {
-                        knowledge.discover("YggdrasilPillar");
-                    }
-                    active_interaction.active_dialogue = Some(RuneDialogue {
-                        rune_symbol: "ᛉ",
-                        title: "Yggdrasil World Pillar",
-                        poem_stanza: "I know an ash tree, Yggdrasil hight,\nlofty tree, smitten by a sore wound.\nFrom its roots rise the rivers, to its crown climb the winds,\nand in its branches dwell the nine worlds' birds.",
-                        description: "The World Pillar of Yggdrasil binds the Nine Realms. Commune here to open the Traveler's Gate and journey across the roots and branches of the World Tree.",
-                        kind: InteractableKind::YggdrasilPillar,
                     });
                 }
                 InteractableKind::MythicFigure => {

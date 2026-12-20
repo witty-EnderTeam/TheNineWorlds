@@ -6,7 +6,7 @@ use crate::physics_state::{
 };
 #[cfg(debug_assertions)]
 use crate::physics_state::{GodmodeFlight, godmode_enabled};
-use crate::scene::{PlayerModelPart, PlayerModelRoot};
+use crate::scene::{FloorModelPart, PlayerModelPart, PlayerModelRoot};
 use bevy::{
     app::AppExit,
     camera::primitives::Aabb,
@@ -64,6 +64,7 @@ pub fn control_camera(
             Without<PlayerCamera>,
             Without<PlayerModelRoot>,
             Without<PlayerModelPart>,
+            Without<FloorModelPart>,
         ),
     >,
     game_state: Res<State<GameState>>,
@@ -152,7 +153,10 @@ pub fn control_camera(
             (godmode_flight.fly_space_tap_timer + delta_secs).min(10.0);
     }
 
-    if !movement_blocked {
+    let floor_ready = physics.0.has_floor();
+    let control_enabled = !movement_blocked && floor_ready;
+
+    if control_enabled {
         if keys.just_pressed(KeyCode::KeyW) {
             if modifiers.w_tap_timer <= DOUBLE_TAP_WINDOW_SECS {
                 modifiers.double_tap_sprint = true;
@@ -187,6 +191,8 @@ pub fn control_camera(
 
     let grounded = if flying {
         false
+    } else if !floor_ready {
+        true
     } else {
         match physics.0.is_grounded() {
             Ok(grounded) => grounded,
@@ -199,7 +205,7 @@ pub fn control_camera(
     };
     let mut is_airborne = !grounded;
 
-    if !movement_blocked {
+    if control_enabled {
         let shift_held = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
         modifiers.is_crouching = shift_held && grounded && !flying;
 
@@ -348,6 +354,16 @@ pub fn control_camera(
         return;
     }
 
+    let frame_start_position = match physics.0.player_position() {
+        Ok(position) => Vec3::from_array(position.to_array()),
+        Err(error) => {
+            error!("Could not read player position before physics step: {error}");
+            exit.write(AppExit::error());
+            return;
+        }
+    };
+    physics_clock.sync_authoritative_position(frame_start_position);
+
     physics_clock.accumulator = (physics_clock.accumulator + delta_secs).min(FIXED_STEP * 3.0);
     let mut substeps = 0;
     while physics_clock.accumulator >= FIXED_STEP && substeps < MAX_PHYSICS_SUBSTEPS_PER_FRAME {
@@ -358,6 +374,16 @@ pub fn control_camera(
         }
         physics_clock.accumulator -= FIXED_STEP;
         substeps += 1;
+        match physics.0.player_position() {
+            Ok(position) => {
+                physics_clock.record_step_position(Vec3::from_array(position.to_array()))
+            }
+            Err(error) => {
+                error!("Could not read player position after physics step: {error}");
+                exit.write(AppExit::error());
+                return;
+            }
+        }
     }
     if substeps == MAX_PHYSICS_SUBSTEPS_PER_FRAME {
         physics_clock.accumulator = physics_clock.accumulator.min(FIXED_STEP);
@@ -375,11 +401,15 @@ pub fn control_camera(
             if !player_position.is_finite() {
                 return;
             }
+            physics_clock.sync_authoritative_position(player_position);
+            let render_position = physics_clock
+                .update_render_position(FIXED_STEP)
+                .unwrap_or(player_position);
             world_state.player_position.position = player_position.to_array();
             world_state.remember_position(player_position);
             match look.mode {
                 PlayerCameraMode::FirstPerson => {
-                    transform.translation = player_position + Vec3::new(0.0, eye_offset, 0.0);
+                    transform.translation = render_position + Vec3::new(0.0, eye_offset, 0.0);
                     transform.rotation =
                         Quat::from_euler(EulerRot::YXZ, -look.yaw, look.pitch, 0.0);
                 }
@@ -394,7 +424,8 @@ pub fn control_camera(
                         (-look.camera_pitch - look.orbit_pitch).clamp(-FRAC_PI_2, FRAC_PI_2);
                     let camera_rotation =
                         Quat::from_euler(EulerRot::YXZ, camera_yaw, camera_pitch, 0.0);
-                    let camera_target = player_position + Vec3::new(0.0, eye_offset, 0.0);
+                    const CAMERA_COLLISION_PADDING: f32 = 0.12;
+                    let camera_target = render_position + Vec3::new(0.0, eye_offset, 0.0);
                     let desired_position =
                         camera_target + camera_rotation * Vec3::new(0.0, 0.0, look.distance);
                     let camera_delta = desired_position - camera_target;
@@ -405,7 +436,7 @@ pub fn control_camera(
                         let world_to_local = global_transform.affine().inverse();
                         let local_start = world_to_local.transform_point3(camera_target);
                         let local_end = world_to_local.transform_point3(desired_position);
-                        let local_padding = Vec3::splat(0.12);
+                        let local_padding = Vec3::splat(CAMERA_COLLISION_PADDING);
                         let aabb_min = aabb.min();
                         let aabb_max = aabb.max();
                         let Some(hit_fraction) = segment_aabb_intersection(
@@ -418,7 +449,24 @@ pub fn control_camera(
                         };
 
                         let hit_distance = desired_distance * hit_fraction;
-                        allowed_distance = allowed_distance.min((hit_distance - 0.12).max(0.0));
+                        allowed_distance = allowed_distance
+                            .min((hit_distance - CAMERA_COLLISION_PADDING).max(0.0));
+                    }
+
+                    // Terrain is an exact trimesh, not an AABB; use the physics raycast so the
+                    // camera can sit close to slopes and crests without collapsing to the player.
+                    match physics.0.raycast_fraction(camera_target, desired_position) {
+                        Ok(Some(hit_fraction)) => {
+                            let hit_distance = desired_distance * hit_fraction.clamp(0.0, 1.0);
+                            allowed_distance = allowed_distance
+                                .min((hit_distance - CAMERA_COLLISION_PADDING).max(0.0));
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            error!("Could not check camera collision against terrain: {error}");
+                            exit.write(AppExit::error());
+                            return;
+                        }
                     }
 
                     transform.translation =
@@ -452,12 +500,21 @@ fn set_fly_mode(
     Ok(())
 }
 
+/// The avatar GLB's origin is at its feet, while physics tracks the capsule center.
+pub(crate) fn player_model_translation(capsule_center: Vec3) -> Vec3 {
+    capsule_center - Vec3::Y * PLAYER_GROUND_HEIGHT
+}
+
 pub fn animate_avatar(
     look: Res<CameraLook>,
+    physics_clock: Res<PhysicsClock>,
     world_state: Res<WorldState>,
     mut model: Query<(&mut Transform, &mut Visibility), With<PlayerModelRoot>>,
 ) {
-    let player_position = world_state.player_position.as_vec3();
+    let capsule_position = physics_clock
+        .render_position
+        .unwrap_or_else(|| world_state.player_position.as_vec3());
+    let player_position = player_model_translation(capsule_position);
     let yaw = match look.mode {
         PlayerCameraMode::FirstPerson => -look.yaw,
         PlayerCameraMode::ThirdPerson => PI - look.yaw,
@@ -588,15 +645,6 @@ pub fn detect_interactions(
                         kind: InteractableKind::AltarOfTheAesir,
                     });
                 }
-                InteractableKind::YggdrasilPillar => {
-                    active_interaction.active_dialogue = Some(RuneDialogue {
-                        rune_symbol: "ᛉ",
-                        title: "Yggdrasil World Pillar",
-                        poem_stanza: "I know an ash tree, Yggdrasil hight,\nlofty tree, smitten by a sore wound.\nFrom its roots rise the rivers, to its crown climb the winds,\nand in its branches dwell the nine worlds' birds.",
-                        description: "The World Pillar of Yggdrasil binds the Nine Realms. Commune here to open the Traveler's Gate and journey across the roots and branches of the World Tree.",
-                        kind: InteractableKind::YggdrasilPillar,
-                    });
-                }
                 InteractableKind::MythicFigure => {
                     let lore = world_state.player_position.world.figure_lore();
                     active_interaction.interact_with_figure(lore);
@@ -646,9 +694,21 @@ pub fn handle_respawn(
 
 #[cfg(test)]
 mod tests {
-    use super::{movement_speed, segment_aabb_intersection};
+    use super::{movement_speed, player_model_translation, segment_aabb_intersection};
     use bevy::prelude::Vec3;
     use nw_core::PlayerStats;
+    use nw_physics::PLAYER_GROUND_HEIGHT;
+
+    #[test]
+    fn avatar_model_is_placed_at_feet_below_the_capsule_center() {
+        let capsule_center = Vec3::new(3.0, -0.142, 8.0);
+        let model_origin = player_model_translation(capsule_center);
+
+        assert_eq!(
+            model_origin,
+            Vec3::new(3.0, -0.142 - PLAYER_GROUND_HEIGHT, 8.0)
+        );
+    }
 
     #[test]
     fn camera_segment_stops_at_near_side_of_obstacle() {

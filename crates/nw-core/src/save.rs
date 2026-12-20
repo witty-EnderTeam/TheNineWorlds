@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn story_save_reads_legacy_world_and_coordinate_fields() {
         let mut saved = story_json(serde_json::json!([2.0, 0.9, 4.0]));
-        saved["current_world"] = serde_json::json!("Asgard");
+        saved["current_world"] = serde_json::json!("Midgard");
 
         let story: StorySave =
             serde_json::from_value(saved).expect("deserialize legacy story save");
@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(
             story.player_position,
             PlayerPosition {
-                world: NineWorld::Asgard,
+                world: NineWorld::Midgard,
                 position: [2.0, 0.9, 4.0],
             }
         );
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn story_save_writes_combined_world_position() {
         let mut saved = story_json(serde_json::json!({
-            "world": "Helheim",
+            "world": "Midgard",
             "position": [-3.0, 0.9, 11.0]
         }));
         saved
@@ -412,7 +412,7 @@ mod tests {
             serde_json::from_value(saved).expect("deserialize combined story save");
         let serialized = serde_json::to_value(story).expect("serialize story save");
 
-        assert_eq!(serialized["player_position"]["world"], "Helheim");
+        assert_eq!(serialized["player_position"]["world"], "Midgard");
         let coordinates = serialized["player_position"]["position"]
             .as_array()
             .expect("position array");

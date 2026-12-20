@@ -1,25 +1,28 @@
 #![allow(clippy::too_many_arguments)]
 
-use crate::physics_state::{PlayerPhysics, REST_ANIMATION_RESET_SECONDS, WorldNeedsReload};
-use crate::{boat, water};
+use crate::physics_state::{PlayerPhysics, REST_ANIMATION_RESET_SECONDS};
+use crate::water;
 use bevy::{
+    math::Affine3A,
     mesh::{Indices, Mesh, PrimitiveTopology, VertexAttributeValues},
     pbr::{DistanceFog, FogFalloff},
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
-use bevy_gltf::{Gltf, GltfMesh};
-use nw_core::{
-    Interactable, InteractableKind, NineWorld, PlayerCamera, StableObjectId,
-    WORLD_PILLAR_OBJECT_ID, WorldState,
-};
+use bevy_gltf::{Gltf, GltfLoaderSettings, GltfMesh, GltfNode};
+use nw_core::{NineWorld, PlayerCamera, WorldState};
 use nw_midgardr::WorldEntity;
 use oxijolt::prelude::math::Vec3 as PhysicsVec3;
+use std::collections::HashSet;
 use std::time::Duration;
 
 const PLAYER_MODEL_PATH: &str = "models/characters/viking-rigged.glb";
 // Relative to `assets/` -> `assets/models/floor.glb`
 const FLOOR_MODEL_PATH: &str = "models/floor.glb";
+/// The imported floor is only a few metres across; scale it up to match the world's scale.
+const FLOOR_SCALE: f32 = 100.0;
+/// Keep the scaled terrain anchored near the existing y = 0 world baseline and just below spawn heights.
+const FLOOR_Y_OFFSET: f32 = -16.5;
 
 #[derive(Resource, Clone)]
 pub struct PlayerAnimationRig {
@@ -46,6 +49,10 @@ pub struct FloorModelAsset {
     gltf: Handle<Gltf>,
     applied_exact_shape: bool,
 }
+
+/// Marks mesh descendants of the loaded floor GLB so camera obstacle checks can ignore terrain.
+#[derive(Component)]
+pub struct FloorModelPart;
 
 #[derive(Component)]
 pub(crate) struct PlayerAnimationController {
@@ -103,7 +110,6 @@ pub(crate) fn setup_scene(
     world_state: Res<WorldState>,
     asset_server: Res<AssetServer>,
     player_animation_rig: Res<PlayerAnimationRig>,
-    boat_routes: Res<boat::BoatRoutes>,
 ) {
     let player_position = world_state.player_position;
     let location_revision = world_state.location_revision;
@@ -132,66 +138,10 @@ pub(crate) fn setup_scene(
         world_state,
         asset_server,
         player_animation_rig,
-        boat_routes,
         physics,
     );
     spawned_world.world = Some(player_position.world);
     spawned_world.location_revision = location_revision;
-}
-
-/// Handles world travel requests from the teleport menu.
-pub fn handle_world_travel(mut world_state: ResMut<WorldState>, physics: Res<PlayerPhysics>) {
-    let Some(target_world) = world_state.travel_request.take() else {
-        return;
-    };
-
-    if target_world == world_state.player_position.world {
-        return;
-    }
-
-    match physics.0.player_position() {
-        Ok(position) => world_state.remember_position(position),
-        Err(error) => {
-            error!("Could not read player position before world travel: {error}");
-            return;
-        }
-    }
-    world_state.switch_world(target_world);
-}
-
-/// Despawns all entities tagged with WorldEntity and spawns the new world scene.
-pub fn despawn_and_reload_system(
-    mut commands: Commands,
-    mut world_needs_reload: ResMut<WorldNeedsReload>,
-    world_entities: Query<Entity, With<WorldEntity>>,
-    world_state: Res<WorldState>,
-    meshes: ResMut<Assets<Mesh>>,
-    materials: ResMut<Assets<StandardMaterial>>,
-    asset_server: Res<AssetServer>,
-    player_animation_rig: Res<PlayerAnimationRig>,
-    boat_routes: Res<boat::BoatRoutes>,
-    physics: ResMut<PlayerPhysics>,
-) {
-    let Some(_target_world) = world_needs_reload.pending.take() else {
-        return;
-    };
-
-    for entity in &world_entities {
-        commands.entity(entity).despawn();
-    }
-
-    spawn_world_scene(
-        commands,
-        meshes,
-        materials,
-        world_state,
-        asset_server,
-        player_animation_rig,
-        boat_routes,
-        physics,
-    );
-
-    info!("Despawned old world entities and spawned new world scene");
 }
 
 /// Spawns the scene for the current world with world-specific atmospheric settings.
@@ -202,7 +152,6 @@ pub fn spawn_world_scene(
     world_state: Res<WorldState>,
     asset_server: Res<AssetServer>,
     player_animation_rig: Res<PlayerAnimationRig>,
-    boat_routes: Res<boat::BoatRoutes>,
     mut physics: ResMut<PlayerPhysics>,
 ) {
     let world = world_state.player_position.world;
@@ -219,56 +168,14 @@ pub fn spawn_world_scene(
     }
     spawn_floor(&mut commands, &asset_server, &palette);
 
-    // Then spawn world-specific environment elements
-    if world == NineWorld::Midgard {
-        nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
-    } else {
-        spawn_realm_environment_elements(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &asset_server,
-            &palette,
-        );
-    }
+    nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
 
-    spawn_spawnpoint_marker(&mut commands, &mut meshes, &mut materials, world, &palette);
-    spawn_traveler_pillar(&mut commands, &mut meshes, &mut materials, world, &palette);
-    spawn_sculpted_figure(&mut commands, &mut meshes, &mut materials, world, &palette);
-
-    // Spawn water planes for boat-accessible worlds
-    if matches!(
-        world,
-        NineWorld::Midgard | NineWorld::Niflheim | NineWorld::Jotunheim | NineWorld::Helheim
-    ) {
-        water::spawn_water_plane(
-            &mut commands,
-            &mut meshes,
-            Vec3::new(0.0, 0.0, 0.0),
-            Vec2::new(200.0, 200.0),
-        );
-    }
-
-    // Spawn boats and docks for boat-accessible worlds
-    if matches!(
-        world,
-        NineWorld::Midgard | NineWorld::Niflheim | NineWorld::Jotunheim | NineWorld::Helheim
-    ) {
-        boat::spawn_boats(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &world_state,
-            &boat_routes,
-        );
-        boat::spawn_boat_docks(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &world_state,
-            &boat_routes,
-        );
-    }
+    water::spawn_water_plane(
+        &mut commands,
+        &mut meshes,
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec2::new(200.0, 200.0),
+    );
 
     spawn_player_scene(
         &mut commands,
@@ -285,109 +192,64 @@ struct RealmPalette {
     ambient: Color,
     ambient_brightness: f32,
     fog: Color,
-    stone: Color,
-    figure: Color,
     accent: Color,
 }
 
-fn realm_palette(world: NineWorld) -> RealmPalette {
-    match world {
-        NineWorld::Midgard => RealmPalette {
-            sky: Color::srgb(0.12, 0.16, 0.24),
-            ambient: Color::srgb(0.32, 0.42, 0.55),
-            ambient_brightness: 260.0,
-            fog: Color::srgb(0.18, 0.25, 0.32),
-            stone: Color::srgb(0.34, 0.32, 0.30),
-            figure: Color::srgb(0.24, 0.22, 0.19),
-            accent: Color::srgb(0.72, 0.52, 0.20),
-        },
-        NineWorld::Asgard => RealmPalette {
-            sky: Color::srgb(0.65, 0.58, 0.48),
-            ambient: Color::srgb(0.95, 0.88, 0.72),
-            ambient_brightness: 420.0,
-            fog: Color::srgb(0.48, 0.42, 0.33),
-            stone: Color::srgb(0.64, 0.54, 0.36),
-            figure: Color::srgb(0.30, 0.25, 0.20),
-            accent: Color::srgb(0.90, 0.68, 0.24),
-        },
-        NineWorld::Vanaheim => RealmPalette {
-            sky: Color::srgb(0.20, 0.36, 0.34),
-            ambient: Color::srgb(0.54, 0.74, 0.60),
-            ambient_brightness: 330.0,
-            fog: Color::srgb(0.22, 0.39, 0.34),
-            stone: Color::srgb(0.28, 0.39, 0.30),
-            figure: Color::srgb(0.31, 0.20, 0.18),
-            accent: Color::srgb(0.78, 0.48, 0.22),
-        },
-        NineWorld::Alfheim => RealmPalette {
-            sky: Color::srgb(0.42, 0.51, 0.68),
-            ambient: Color::srgb(0.80, 0.86, 0.98),
-            ambient_brightness: 500.0,
-            fog: Color::srgb(0.48, 0.56, 0.72),
-            stone: Color::srgb(0.54, 0.60, 0.62),
-            figure: Color::srgb(0.31, 0.29, 0.22),
-            accent: Color::srgb(0.91, 0.78, 0.38),
-        },
-        NineWorld::Jotunheim => RealmPalette {
-            sky: Color::srgb(0.24, 0.31, 0.40),
-            ambient: Color::srgb(0.58, 0.66, 0.78),
-            ambient_brightness: 250.0,
-            fog: Color::srgb(0.30, 0.37, 0.46),
-            stone: Color::srgb(0.37, 0.39, 0.41),
-            figure: Color::srgb(0.24, 0.26, 0.30),
-            accent: Color::srgb(0.60, 0.70, 0.82),
-        },
-        NineWorld::Nidavellir => RealmPalette {
-            sky: Color::srgb(0.12, 0.10, 0.09),
-            ambient: Color::srgb(0.58, 0.34, 0.18),
-            ambient_brightness: 190.0,
-            fog: Color::srgb(0.23, 0.16, 0.12),
-            stone: Color::srgb(0.28, 0.26, 0.24),
-            figure: Color::srgb(0.24, 0.24, 0.23),
-            accent: Color::srgb(0.92, 0.42, 0.12),
-        },
-        NineWorld::Muspellheim => RealmPalette {
-            sky: Color::srgb(0.29, 0.08, 0.04),
-            ambient: Color::srgb(0.88, 0.27, 0.08),
-            ambient_brightness: 270.0,
-            fog: Color::srgb(0.36, 0.13, 0.08),
-            stone: Color::srgb(0.27, 0.15, 0.11),
-            figure: Color::srgb(0.25, 0.15, 0.12),
-            accent: Color::srgb(1.0, 0.42, 0.05),
-        },
-        NineWorld::Niflheim => RealmPalette {
-            sky: Color::srgb(0.16, 0.22, 0.31),
-            ambient: Color::srgb(0.57, 0.72, 0.86),
-            ambient_brightness: 220.0,
-            fog: Color::srgb(0.35, 0.44, 0.53),
-            stone: Color::srgb(0.48, 0.56, 0.61),
-            figure: Color::srgb(0.28, 0.31, 0.35),
-            accent: Color::srgb(0.58, 0.76, 0.88),
-        },
-        NineWorld::Helheim => RealmPalette {
-            sky: Color::srgb(0.11, 0.13, 0.17),
-            ambient: Color::srgb(0.38, 0.42, 0.48),
-            ambient_brightness: 150.0,
-            fog: Color::srgb(0.24, 0.28, 0.32),
-            stone: Color::srgb(0.31, 0.33, 0.35),
-            figure: Color::srgb(0.20, 0.21, 0.23),
-            accent: Color::srgb(0.50, 0.61, 0.66),
-        },
+fn realm_palette(_world: NineWorld) -> RealmPalette {
+    RealmPalette {
+        sky: Color::srgb(0.12, 0.16, 0.24),
+        ambient: Color::srgb(0.32, 0.42, 0.55),
+        ambient_brightness: 260.0,
+        fog: Color::srgb(0.18, 0.25, 0.32),
+        accent: Color::srgb(0.72, 0.52, 0.20),
     }
 }
 
+fn floor_root_transform() -> Transform {
+    Transform::from_xyz(0.0, FLOOR_Y_OFFSET, 0.0).with_scale(Vec3::splat(FLOOR_SCALE))
+}
+
+/// The floor GLB was exported from a scene that contains a camera; it is not part of this game
+/// and would otherwise spawn an extra active `Camera3d` alongside the player camera.
+fn floor_gltf_settings(settings: &mut GltfLoaderSettings) {
+    settings.load_cameras = false;
+}
+
 fn spawn_floor(commands: &mut Commands, asset_server: &Res<AssetServer>, _palette: &RealmPalette) {
-    let floor_gltf: Handle<Gltf> = asset_server.load(FLOOR_MODEL_PATH);
-    commands.spawn((
-        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(FLOOR_MODEL_PATH))),
-        Transform::from_xyz(0.0, 0.0, 0.0),
-        FloorModelAsset {
-            gltf: floor_gltf,
-            applied_exact_shape: false,
-        },
-        WorldEntity,
-        Visibility::Visible,
-    ));
+    let floor_gltf: Handle<Gltf> = asset_server
+        .load_builder()
+        .with_settings(floor_gltf_settings)
+        .load(FLOOR_MODEL_PATH);
+    let floor_scene: Handle<WorldAsset> = asset_server
+        .load_builder()
+        .with_settings(floor_gltf_settings)
+        .load(GltfAssetLabel::Scene(0).from_asset(FLOOR_MODEL_PATH));
+    commands
+        .spawn((
+            WorldAssetRoot(floor_scene),
+            floor_root_transform(),
+            FloorModelAsset {
+                gltf: floor_gltf,
+                applied_exact_shape: false,
+            },
+            WorldEntity,
+            Visibility::Visible,
+        ))
+        .observe(mark_floor_model_parts);
+}
+
+fn mark_floor_model_parts(
+    world_ready: On<WorldInstanceReady>,
+    mut commands: Commands,
+    floors: Query<(), With<FloorModelAsset>>,
+    children: Query<&Children>,
+) {
+    if floors.get(world_ready.entity).is_err() {
+        return;
+    }
+    for entity in children.iter_descendants(world_ready.entity) {
+        commands.entity(entity).insert(FloorModelPart);
+    }
 }
 
 fn extract_mesh_trimesh(mesh: &Mesh) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)> {
@@ -443,26 +305,61 @@ fn extract_mesh_trimesh(mesh: &Mesh) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)
     }
 }
 
+/// Extracts the floor trimesh in world space, applying the glTF node hierarchy transforms and
+/// the floor entity's own transform so the collider matches the rendered geometry exactly.
 fn extract_gltf_trimesh(
     gltf: &Gltf,
+    gltf_nodes: &Assets<GltfNode>,
     gltf_meshes: &Assets<GltfMesh>,
     meshes: &Assets<Mesh>,
+    root_transform: &Transform,
 ) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)> {
     let mut vertices = Vec::new();
     let mut triangles = Vec::new();
 
-    for gltf_mesh_handle in &gltf.meshes {
-        let gltf_mesh = gltf_meshes.get(gltf_mesh_handle)?;
-        for primitive in &gltf_mesh.primitives {
-            let mesh = meshes.get(&primitive.mesh)?;
-            let Some((mesh_verts, mesh_tris)) = extract_mesh_trimesh(mesh) else {
-                continue;
-            };
-            let base_idx = vertices.len() as u32;
-            vertices.extend(mesh_verts);
-            for tri in mesh_tris {
-                triangles.push([base_idx + tri[0], base_idx + tri[1], base_idx + tri[2]]);
+    let child_handles: HashSet<Handle<GltfNode>> = gltf
+        .nodes
+        .iter()
+        .filter_map(|handle| gltf_nodes.get(handle))
+        .flat_map(|node| node.children.iter().cloned())
+        .collect();
+
+    let mut stack: Vec<(Handle<GltfNode>, Affine3A)> = gltf
+        .nodes
+        .iter()
+        .filter(|handle| !child_handles.contains(*handle))
+        .map(|handle| (handle.clone(), root_transform.compute_affine()))
+        .collect();
+    let mut visited = HashSet::new();
+
+    while let Some((handle, parent_affine)) = stack.pop() {
+        if !visited.insert(handle.clone()) {
+            continue;
+        }
+        let node = gltf_nodes.get(&handle)?;
+        let world_affine = parent_affine * node.transform.compute_affine();
+
+        if let Some(gltf_mesh_handle) = &node.mesh {
+            let gltf_mesh = gltf_meshes.get(gltf_mesh_handle)?;
+            for primitive in &gltf_mesh.primitives {
+                let mesh = meshes.get(&primitive.mesh)?;
+                let Some((mesh_verts, mesh_tris)) = extract_mesh_trimesh(mesh) else {
+                    continue;
+                };
+                let base_idx = vertices.len() as u32;
+                vertices.extend(mesh_verts.into_iter().map(|vertex| {
+                    let point =
+                        world_affine.transform_point3(Vec3::new(vertex.x, vertex.y, vertex.z));
+                    PhysicsVec3::new(point.x, point.y, point.z)
+                }));
+                for tri in mesh_tris {
+                    triangles.push([base_idx + tri[0], base_idx + tri[1], base_idx + tri[2]]);
+                }
             }
+        }
+
+        for child in &node.children {
+            stack.push((child.clone(), world_affine));
         }
     }
 
@@ -477,18 +374,21 @@ fn extract_gltf_trimesh(
 pub fn update_floor_physics_from_gltf(
     mut physics: ResMut<PlayerPhysics>,
     gltf_assets: Res<Assets<Gltf>>,
+    gltf_nodes: Res<Assets<GltfNode>>,
     gltf_meshes: Res<Assets<GltfMesh>>,
     meshes: Res<Assets<Mesh>>,
-    mut floor_query: Query<&mut FloorModelAsset>,
+    mut floor_query: Query<(&mut FloorModelAsset, &Transform)>,
 ) {
-    for mut floor in &mut floor_query {
+    for (mut floor, transform) in &mut floor_query {
         if floor.applied_exact_shape {
             continue;
         }
         let Some(gltf) = gltf_assets.get(&floor.gltf) else {
             continue;
         };
-        let Some((vertices, triangles)) = extract_gltf_trimesh(gltf, &gltf_meshes, &meshes) else {
+        let Some((vertices, triangles)) =
+            extract_gltf_trimesh(gltf, &gltf_nodes, &gltf_meshes, &meshes, transform)
+        else {
             continue;
         };
 
@@ -497,9 +397,32 @@ pub fn update_floor_physics_from_gltf(
             .set_floor_trimesh(&vertices, &triangles, Vec3::ZERO)
         {
             Ok(_floor_body_id) => {
+                // If a saved spawn lies inside the newly loaded terrain, lift the player onto
+                // the surface instead of letting character penetration recovery do it sideways.
+                if let Ok(player) = physics.0.player_position() {
+                    match physics.0.ground_height_at(player.x, player.z) {
+                        Ok(Some(ground_y)) => {
+                            let min_center_y = ground_y + nw_physics::PLAYER_GROUND_HEIGHT + 0.05;
+                            if player.y < min_center_y {
+                                let _ =
+                                    physics
+                                        .0
+                                        .teleport(Vec3::new(player.x, min_center_y, player.z));
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            warn!("Could not sample floor height under player: {error}");
+                        }
+                    }
+                }
                 floor.applied_exact_shape = true;
+                let (min_y, max_y) = vertices.iter().fold(
+                    (f32::INFINITY, f32::NEG_INFINITY),
+                    |(min_y, max_y), vertex| (min_y.min(vertex.y), max_y.max(vertex.y)),
+                );
                 info!(
-                    "Loaded exact floor physics from models/floor.glb ({} vertices, {} triangles)",
+                    "Loaded exact floor physics from models/floor.glb ({} vertices, {} triangles, y range {min_y:.2}..{max_y:.2})",
                     vertices.len(),
                     triangles.len()
                 );
@@ -510,285 +433,6 @@ pub fn update_floor_physics_from_gltf(
             }
         }
     }
-}
-
-fn spawn_realm_environment_elements(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    _asset_server: &Res<AssetServer>,
-    palette: &RealmPalette,
-) {
-    let stone_material = materials.add(StandardMaterial {
-        base_color: palette.stone,
-        perceptual_roughness: 0.88,
-        ..default()
-    });
-    let glow_material = materials.add(StandardMaterial {
-        base_color: palette.accent,
-        emissive: palette.accent.into(),
-        perceptual_roughness: 0.45,
-        ..default()
-    });
-
-    for (index, x) in [-18.0_f32, -10.0, 10.0, 18.0].into_iter().enumerate() {
-        let height = 3.5 + (index % 2) as f32 * 2.0;
-        spawn_mesh(
-            commands,
-            meshes,
-            &stone_material,
-            Cylinder::new(1.1, height),
-            Transform::from_xyz(x, height / 2.0, -9.0),
-        );
-    }
-    spawn_mesh(
-        commands,
-        meshes,
-        &glow_material,
-        Sphere::new(0.7),
-        Transform::from_xyz(0.0, 0.7, -12.0),
-    );
-}
-
-fn spawn_spawnpoint_marker(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    world: NineWorld,
-    palette: &RealmPalette,
-) {
-    let spawn = Vec3::from_array(world.spawn_position());
-    let stone_material = materials.add(StandardMaterial {
-        base_color: palette.stone,
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-    let marker_material = materials.add(StandardMaterial {
-        base_color: palette.accent,
-        emissive: palette.accent.into(),
-        metallic: 0.25,
-        ..default()
-    });
-    let marker_position = spawn + Vec3::new(3.0, -0.65, 0.0);
-    spawn_mesh(
-        commands,
-        meshes,
-        &stone_material,
-        Cylinder::new(1.0, 0.35),
-        Transform::from_translation(marker_position),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &marker_material,
-        Cylinder::new(0.24, 0.14),
-        Transform::from_translation(marker_position + Vec3::Y * 0.25),
-    );
-}
-
-fn spawn_traveler_pillar(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    world: NineWorld,
-    palette: &RealmPalette,
-) {
-    let pillar_material = materials.add(StandardMaterial {
-        base_color: palette.stone,
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-    let rune_material = materials.add(StandardMaterial {
-        base_color: palette.accent,
-        emissive: palette.accent.into(),
-        ..default()
-    });
-    let position = Vec3::from_array(world.spawn_position()) + Vec3::new(2.2, 0.0, 0.0);
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.42, 2.8))),
-        MeshMaterial3d(pillar_material.clone()),
-        Transform::from_translation(position + Vec3::Y * 1.4),
-        StableObjectId::new(WORLD_PILLAR_OBJECT_ID),
-        Interactable {
-            kind: InteractableKind::YggdrasilPillar,
-            title: "World-Tree Pillar",
-            prompt: "Press E to open the nine-world gate.",
-            range: 3.8,
-        },
-        WorldEntity,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Sphere::new(0.22))),
-        MeshMaterial3d(rune_material),
-        Transform::from_translation(position + Vec3::Y * 2.9),
-        WorldEntity,
-        StableObjectId::new(WORLD_PILLAR_OBJECT_ID),
-    ));
-}
-
-fn spawn_sculpted_figure(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    world: NineWorld,
-    palette: &RealmPalette,
-) {
-    let lore = world.figure_lore();
-    let position = Vec3::new(0.0, 0.0, 0.0);
-    let robe_material = materials.add(StandardMaterial {
-        base_color: palette.figure,
-        perceptual_roughness: 0.72,
-        ..default()
-    });
-    let skin_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.63, 0.48, 0.37),
-        perceptual_roughness: 0.82,
-        ..default()
-    });
-    let accent_material = materials.add(StandardMaterial {
-        base_color: palette.accent,
-        metallic: 0.18,
-        perceptual_roughness: 0.5,
-        ..default()
-    });
-    let dark_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.09, 0.08, 0.07),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-
-    spawn_mesh(
-        commands,
-        meshes,
-        &accent_material,
-        Cylinder::new(0.8, 0.38),
-        Transform::from_translation(position + Vec3::Y * 0.19),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &robe_material,
-        Cylinder::new(0.52, 1.15),
-        Transform::from_translation(position + Vec3::Y * 1.08),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &accent_material,
-        Cylinder::new(0.54, 0.12),
-        Transform::from_translation(position + Vec3::Y * 1.22),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &robe_material,
-        Cylinder::new(0.13, 0.75),
-        Transform::from_translation(position + Vec3::new(-0.2, 0.36, 0.0)),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &robe_material,
-        Cylinder::new(0.13, 0.75),
-        Transform::from_translation(position + Vec3::new(0.2, 0.36, 0.0)),
-    );
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.09, 0.82))),
-        MeshMaterial3d(robe_material.clone()),
-        Transform::from_translation(position + Vec3::new(-0.55, 1.38, 0.0))
-            .with_rotation(Quat::from_rotation_z(-0.62)),
-        WorldEntity,
-    ));
-    spawn_mesh(
-        commands,
-        meshes,
-        &robe_material,
-        Cylinder::new(0.09, 0.82),
-        Transform::from_translation(position + Vec3::new(0.55, 1.38, 0.0))
-            .with_rotation(Quat::from_rotation_z(0.62)),
-    );
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.39, 1.1))),
-        MeshMaterial3d(robe_material.clone()),
-        Transform::from_translation(position + Vec3::Y * 1.5),
-        Interactable {
-            kind: InteractableKind::MythicFigure,
-            title: lore.name,
-            prompt: lore.prompt,
-            range: 4.5,
-        },
-        WorldEntity,
-    ));
-    spawn_mesh(
-        commands,
-        meshes,
-        &skin_material,
-        Sphere::new(0.32),
-        Transform::from_translation(position + Vec3::Y * 2.35),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &robe_material,
-        Sphere::new(0.36),
-        Transform::from_translation(position + Vec3::new(0.0, 2.57, -0.04)),
-    );
-    spawn_mesh(
-        commands,
-        meshes,
-        &dark_material,
-        Sphere::new(0.09),
-        Transform::from_translation(position + Vec3::new(0.16, 2.36, 0.28)),
-    );
-
-    match world {
-        NineWorld::Asgard | NineWorld::Niflheim => {
-            spawn_mesh(
-                commands,
-                meshes,
-                &accent_material,
-                Cylinder::new(0.055, 2.1),
-                Transform::from_translation(position + Vec3::new(-0.72, 1.05, 0.0)),
-            );
-        }
-        NineWorld::Nidavellir => {
-            spawn_mesh(
-                commands,
-                meshes,
-                &accent_material,
-                Cuboid::new(0.62, 0.24, 0.3),
-                Transform::from_translation(position + Vec3::new(0.78, 1.75, 0.0)),
-            );
-        }
-        NineWorld::Muspellheim => {
-            spawn_mesh(
-                commands,
-                meshes,
-                &accent_material,
-                Cone::new(0.32, 0.72),
-                Transform::from_translation(position + Vec3::new(0.0, 2.92, 0.0)),
-            );
-        }
-        _ => {}
-    }
-}
-
-fn spawn_mesh(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    material: &Handle<StandardMaterial>,
-    mesh: impl Into<Mesh>,
-    transform: Transform,
-) {
-    commands.spawn((
-        Mesh3d(meshes.add(mesh)),
-        MeshMaterial3d(material.clone()),
-        transform,
-        WorldEntity,
-    ));
 }
 
 /// Spawns the player camera and avatar in the active realm.
@@ -822,7 +466,7 @@ fn spawn_player_scene(
             WorldAssetRoot(
                 asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_MODEL_PATH)),
             ),
-            Transform::from_translation(player_position),
+            Transform::from_translation(crate::movement::player_model_translation(player_position)),
             PlayerModelRoot,
             PlayerAnimationSetup {
                 graph: animation_rig.graph.clone(),

@@ -9,7 +9,7 @@ members = [
     "crates/nw-ui",
     "crates/nw-worlds/midgardr",
     "crates/mod_loader",
-    "crates/nw-mod-api",
+    "crates/mod_loader/nw-mod-api",
     "mods/example-mod",
     "mods/remove-world-pillar",
 ]

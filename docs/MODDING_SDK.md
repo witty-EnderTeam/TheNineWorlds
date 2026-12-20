@@ -78,7 +78,7 @@ another directory after registering the project with `mjod profile add`.
 crate-type = ["cdylib"]
 
 [dependencies]
-nw-mod-api = { path = "../../crates/nw-mod-api" }
+nw-mod-api = { path = "../../crates/mod_loader/nw-mod-api" }
 stabby = { workspace = true }
 ```
 

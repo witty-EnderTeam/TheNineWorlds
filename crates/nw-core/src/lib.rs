@@ -23,6 +23,5 @@ pub use save::{
 };
 pub use world::{
     ActiveInteraction, Interactable, InteractableKind, MythicFigureLore, NineWorld, PlayerPosition,
-    RuneDialogue, RuneId, RunePanel, WorldNeedsReload, WorldState, despawn_and_reload_system,
-    flicker_fire_light, handle_world_travel, spawn_world_scene,
+    RuneDialogue, RuneId, RunePanel, WorldState, flicker_fire_light, spawn_world_scene,
 };

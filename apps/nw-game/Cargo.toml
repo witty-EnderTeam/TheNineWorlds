@@ -9,7 +9,7 @@ nw-renderer = { path = "../../crates/nw-renderer" }
 nw-audio = { path = "../../crates/nw-audio" }
 nw-physics = { path = "../../crates/nw-physics" }
 mod_loader = { path = "../../crates/mod_loader" }
-nw-mod-api = { path = "../../crates/nw-mod-api" }
+nw-mod-api = { path = "../../crates/mod_loader/nw-mod-api" }
 bevy.workspace = true
 image = { workspace = true }
 tracing = { workspace = true }
