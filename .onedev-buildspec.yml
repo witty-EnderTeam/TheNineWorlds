@@ -6,9 +6,11 @@ jobs:
   steps:
   - !CheckoutStep
     name: Checkout
+    cloneCredential: !DefaultCredential {}
     withLfs: true
     withSubmodules: false
     condition: SUCCESSFUL
+    optional: false
 
   - !CommandStep
     name: Build and package
