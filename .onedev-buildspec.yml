@@ -71,9 +71,7 @@ jobs:
 
   - !PublishArtifactStep
     name: Publish packages
-    artifacts: |
-      TheNineWorlds-linux-x86_64.tar.gz
-      TheNineWorlds-windows-x86_64.zip
+    artifacts: '*.tar.gz *.zip'
     condition: SUCCESSFUL
 
   triggers:
