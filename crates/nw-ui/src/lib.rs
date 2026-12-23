@@ -4,6 +4,7 @@
 
 pub mod menus;
 pub mod states;
+pub mod stats;
 
 #[cfg(test)]
 mod tests;

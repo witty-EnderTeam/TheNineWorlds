@@ -8,7 +8,7 @@ apps/
 crates/
   nw-core/       Shared game state, settings, and gameplay data
   nw-renderer/   Bevy plugin for world scenes, camera, and rendering
-  nw-physics/    Jolt-backed player movement and collision
+  nw-physics/    Avian-backed player movement and collision
   nw-audio/      Background music and sound-effect playback
   nw-assets/     Asset-related crate (currently a placeholder)
   nw-gameplay/   Gameplay crate (currently a placeholder)
@@ -35,7 +35,7 @@ root runs the game.
    spawn the environment.
 3. `nw-worlds/midgardr` owns Midgardr's ground, paths, trees, house, lighting,
    and double-sided procedural wood material.
-4. `nw-physics` provides the Jolt-backed player physics used by the renderer.
+4. `nw-physics` provides the Avian-backed player physics used by the renderer.
 5. `nw-audio` loads music and sound effects through the same asset server and
    uses shared settings from `nw-core`.
 6. `nw-core` contains data shared across systems, such as game settings,

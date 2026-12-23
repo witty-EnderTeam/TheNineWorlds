@@ -280,6 +280,7 @@ pub fn spawn_world_scene(
     commands.insert_resource(ClearColor(Color::srgb(0.12, 0.16, 0.24)));
 
     nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
+    nw_midgardr::spawn_trees(&mut commands, &mut meshes, &mut materials, |_, _| Some(0.0));
     spawn_midgard_player_scene(&mut commands, &mut meshes, &mut materials);
 }
 

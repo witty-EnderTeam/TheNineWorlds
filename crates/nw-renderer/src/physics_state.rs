@@ -29,7 +29,7 @@ impl Default for PlayerRespawn {
     }
 }
 
-/// Wrapper for Jolt physics instance.
+/// Wrapper for the Avian-backed physics instance.
 #[derive(Resource)]
 pub struct PlayerPhysics(pub nw_physics::FirstPersonPhysics);
 
@@ -53,7 +53,7 @@ pub enum PlayerCameraMode {
 }
 
 impl PlayerCameraMode {
-    /// Cycles to the next camera mode (F5 key).
+    /// Cycles to the next camera mode (F4 key).
     pub fn next(self) -> Self {
         match self {
             Self::ThirdPerson => Self::FirstPerson,
@@ -97,7 +97,7 @@ mod tests {
     const FIXED_STEP: f32 = 1.0 / 60.0;
 
     #[test]
-    fn camera_modes_cycle_in_f5_order() {
+    fn camera_modes_cycle_in_f4_order() {
         assert_eq!(
             PlayerCameraMode::ThirdPerson.next(),
             PlayerCameraMode::FirstPerson
@@ -290,8 +290,7 @@ impl Default for MovementModifiers {
     }
 }
 
-/// Dev-only godmode flight. Entire type is excluded from release builds.
-#[cfg(debug_assertions)]
+/// Flight state, gated on the `flying` setting in `GameSettings`.
 #[derive(Resource, Debug)]
 pub struct GodmodeFlight {
     pub flying: bool,
@@ -299,7 +298,6 @@ pub struct GodmodeFlight {
     pub fly_space_tap_timer: f32,
 }
 
-#[cfg(debug_assertions)]
 impl Default for GodmodeFlight {
     fn default() -> Self {
         Self {

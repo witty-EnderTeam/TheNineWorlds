@@ -5,16 +5,16 @@ pub mod water;
 
 pub use movement::{animate_avatar, control_camera, detect_interactions, flicker_fire_light};
 pub use physics_state::{
-    AvatarAnimation, CameraLook, FireLight, MovementModifiers, PhysicsSettings, PlayerCameraMode,
-    PlayerPhysics, PlayerRespawn, get_settings_path,
+    AvatarAnimation, CameraLook, FireLight, GodmodeFlight, MovementModifiers, PhysicsSettings,
+    PlayerCameraMode, PlayerPhysics, PlayerRespawn, get_settings_path,
 };
 #[cfg(debug_assertions)]
-pub use physics_state::{GODMODE, GodmodeFlight, godmode_enabled};
+pub use physics_state::{GODMODE, godmode_enabled};
 pub use scene::{spawn_world_scene, update_floor_physics_from_gltf};
 pub use water::{WaterMaterial, WaterTime, apply_water_material, update_water_time};
 
 use bevy::prelude::*;
-use nw_core::{ActiveInteraction, PlayerStats, RuneKnowledge, WorldState};
+use nw_core::{ActiveInteraction, Mana, PlayerStats, RuneKnowledge, WorldState};
 use nw_midgardr::MidgardrPlugin;
 
 /// System set for gameplay systems (camera, movement, physics, interactions).
@@ -37,16 +37,15 @@ impl Plugin for NineWorldsPlugin {
             .init_resource::<physics_state::PhysicsClock>()
             .init_resource::<physics_state::MovementModifiers>()
             .init_resource::<PlayerStats>()
+            .init_resource::<Mana>()
             .init_resource::<ActiveInteraction>()
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
             .init_resource::<PlayerRespawn>()
             .init_resource::<nw_core::ChatState>()
             .init_resource::<water::WaterTime>()
+            .init_resource::<physics_state::GodmodeFlight>()
             .insert_resource(PhysicsSettings::load_or_default());
-
-        #[cfg(debug_assertions)]
-        app.init_resource::<physics_state::GodmodeFlight>();
 
         app.add_systems(Startup, scene::setup_player_animations)
             .add_systems(Update, movement::control_camera.in_set(GameControlSet))
@@ -63,6 +62,7 @@ impl Plugin for NineWorldsPlugin {
                 Update,
                 scene::update_floor_physics_from_gltf.in_set(GameControlSet),
             )
+            .add_systems(Update, scene::apply_render_settings.in_set(GameControlSet))
             .add_systems(Update, water::update_water_time.in_set(GameControlSet))
             .add_systems(Update, water::apply_water_material.in_set(GameControlSet))
             .add_systems(

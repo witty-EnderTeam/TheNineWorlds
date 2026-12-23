@@ -36,7 +36,11 @@ fn setup_soundtrack(
     }
 
     let initial_volume = if let Some(settings) = settings {
-        settings.master_volume * settings.music_volume
+        if settings.mute_audio {
+            0.0
+        } else {
+            settings.master_volume * settings.music_volume
+        }
     } else {
         0.55
     };
@@ -86,7 +90,11 @@ fn sync_music_volume(
     mut music_sink: Query<&mut AudioSink, With<BackgroundMusic>>,
 ) {
     if settings.is_changed() {
-        let target_vol = (settings.master_volume * settings.music_volume).clamp(0.0, 1.0);
+        let target_vol = if settings.mute_audio {
+            0.0
+        } else {
+            (settings.master_volume * settings.music_volume).clamp(0.0, 1.0)
+        };
         for mut sink in &mut music_sink {
             sink.set_volume(Volume::Linear(target_vol));
         }
@@ -100,7 +108,11 @@ fn handle_sfx_messages(
     settings: Res<GameSettings>,
     mut sfx_messages: MessageReader<PlaySfxMessage>,
 ) {
-    let base_vol = (settings.master_volume * settings.sfx_volume).clamp(0.0, 1.0);
+    let base_vol = if settings.mute_audio {
+        0.0
+    } else {
+        (settings.master_volume * settings.sfx_volume).clamp(0.0, 1.0)
+    };
     for message in sfx_messages.read() {
         let sound = asset_server.load::<AudioSource>(message.asset_path);
         commands.spawn((

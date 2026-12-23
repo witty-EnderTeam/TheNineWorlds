@@ -10,6 +10,6 @@ bevy_gltf.workspace = true
 nw-core = { path = "../nw-core" }
 nw-midgardr = { path = "../nw-worlds/midgardr" }
 nw-physics = { path = "../nw-physics" }
-oxijolt.workspace = true
+avian3d = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true

@@ -46,7 +46,7 @@ bevy_gltf = { version = "0.20.1" }
 glam = "0.33.12"
 
 # Physics
-oxijolt = "1.6.0"
+avian3d = "0.8.0"
 
 # Assets
 image = "0.25"

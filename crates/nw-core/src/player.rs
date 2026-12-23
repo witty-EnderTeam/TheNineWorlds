@@ -60,6 +60,7 @@ impl Plugin for PlayerPlugin {
             .init_resource::<PhysicsClock>()
             .init_resource::<AvatarAnimation>()
             .init_resource::<PlayerStats>()
+            .init_resource::<Mana>()
             .init_resource::<ActiveInteraction>()
             .init_resource::<RuneKnowledge>()
             .init_resource::<WorldState>()
@@ -77,7 +78,7 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-/// Wrapper for Jolt physics instance.
+/// Wrapper for the Avian-backed physics instance.
 #[derive(Resource)]
 pub struct PlayerPhysics(pub FirstPersonPhysics);
 
@@ -188,6 +189,33 @@ impl RuneKnowledge {
     }
 }
 
+/// Player mana pool. `max` is mutable so future abilities or gear can raise it.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mana {
+    pub current: u32,
+    pub max: u32,
+}
+
+impl Default for Mana {
+    fn default() -> Self {
+        Self {
+            current: 100,
+            max: 100,
+        }
+    }
+}
+
+impl Mana {
+    /// Mana fraction in the range 0..=1 for UI bars.
+    pub fn ratio(&self) -> f32 {
+        if self.max == 0 {
+            0.0
+        } else {
+            (self.current as f32 / self.max as f32).clamp(0.0, 1.0)
+        }
+    }
+}
+
 /// Updates look angles/zoom state and steps player movement/physics without spawning or moving a camera.
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
@@ -207,8 +235,10 @@ pub fn control_camera(
     const FIXED_STEP: f32 = 1.0 / 60.0;
 
     let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
+    let pitch_sign = if settings.invert_y { -1.0 } else { 1.0 };
     look.yaw += mouse_motion.delta.x * sensitivity;
-    look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-FRAC_PI_2, FRAC_PI_2);
+    look.pitch =
+        (look.pitch - mouse_motion.delta.y * sensitivity * pitch_sign).clamp(-FRAC_PI_2, FRAC_PI_2);
     look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(2.4, 9.2);
 
     let forward = Vec3::new(look.yaw.sin(), 0.0, -look.yaw.cos());
@@ -230,7 +260,15 @@ pub fn control_camera(
 
     let is_moving = movement != Vec3::ZERO;
     let sprint_requested = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    if settings.flying {
+        stats.stamina = stats.max_stamina;
+        stats.is_exhausted = false;
+    }
     let speed = stats.update(is_moving, sprint_requested, time.delta_secs());
+    if settings.flying {
+        stats.stamina = stats.max_stamina;
+        stats.is_exhausted = false;
+    }
 
     anim.is_moving = is_moving;
     anim.is_sprinting = stats.is_sprinting;
@@ -433,3 +471,35 @@ pub fn detect_interactions(
 }
 
 // Player: movement, physics, animation, interactions, runes.
+
+#[cfg(test)]
+mod tests {
+    use super::Mana;
+
+    #[test]
+    fn mana_defaults_to_full_pool_of_one_hundred() {
+        let mana = Mana::default();
+
+        assert_eq!(mana.current, 100);
+        assert_eq!(mana.max, 100);
+        assert_eq!(mana.ratio(), 1.0);
+    }
+
+    #[test]
+    fn mana_ratio_respects_mutable_max() {
+        let mana = Mana {
+            current: 25,
+            max: 50,
+        };
+
+        assert_eq!(mana.ratio(), 0.5);
+        assert_eq!(
+            Mana {
+                current: 10,
+                max: 0
+            }
+            .ratio(),
+            0.0
+        );
+    }
+}

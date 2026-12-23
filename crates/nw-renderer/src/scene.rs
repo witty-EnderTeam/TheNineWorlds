@@ -2,6 +2,7 @@
 
 use crate::physics_state::{PlayerPhysics, REST_ANIMATION_RESET_SECONDS};
 use crate::water;
+use avian3d::math::RVec3;
 use bevy::{
     math::Affine3A,
     mesh::{Indices, Mesh, PrimitiveTopology, VertexAttributeValues},
@@ -10,9 +11,8 @@ use bevy::{
     world_serialization::WorldInstanceReady,
 };
 use bevy_gltf::{Gltf, GltfLoaderSettings, GltfMesh, GltfNode};
-use nw_core::{NineWorld, PlayerCamera, WorldState};
+use nw_core::{GameSettings, NineWorld, PlayerCamera, WorldState};
 use nw_midgardr::WorldEntity;
-use oxijolt::prelude::math::Vec3 as PhysicsVec3;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -252,7 +252,7 @@ fn mark_floor_model_parts(
     }
 }
 
-fn extract_mesh_trimesh(mesh: &Mesh) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)> {
+fn extract_mesh_trimesh(mesh: &Mesh) -> Option<(Vec<RVec3>, Vec<[u32; 3]>)> {
     if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
         return None;
     }
@@ -267,9 +267,9 @@ fn extract_mesh_trimesh(mesh: &Mesh) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)
         return None;
     }
 
-    let vertices: Vec<PhysicsVec3> = positions
+    let vertices: Vec<RVec3> = positions
         .iter()
-        .map(|pos| PhysicsVec3::new(pos[0], pos[1], pos[2]))
+        .map(|pos| RVec3::new(pos[0], pos[1], pos[2]))
         .collect();
 
     let mut triangles = Vec::new();
@@ -313,7 +313,7 @@ fn extract_gltf_trimesh(
     gltf_meshes: &Assets<GltfMesh>,
     meshes: &Assets<Mesh>,
     root_transform: &Transform,
-) -> Option<(Vec<PhysicsVec3>, Vec<[u32; 3]>)> {
+) -> Option<(Vec<RVec3>, Vec<[u32; 3]>)> {
     let mut vertices = Vec::new();
     let mut triangles = Vec::new();
 
@@ -350,7 +350,7 @@ fn extract_gltf_trimesh(
                 vertices.extend(mesh_verts.into_iter().map(|vertex| {
                     let point =
                         world_affine.transform_point3(Vec3::new(vertex.x, vertex.y, vertex.z));
-                    PhysicsVec3::new(point.x, point.y, point.z)
+                    RVec3::new(point.x, point.y, point.z)
                 }));
                 for tri in mesh_tris {
                     triangles.push([base_idx + tri[0], base_idx + tri[1], base_idx + tri[2]]);
@@ -372,11 +372,13 @@ fn extract_gltf_trimesh(
 
 /// Builds the exact static trimesh floor body once `assets/models/floor.glb` and its meshes finish loading.
 pub fn update_floor_physics_from_gltf(
+    mut commands: Commands,
     mut physics: ResMut<PlayerPhysics>,
     gltf_assets: Res<Assets<Gltf>>,
     gltf_nodes: Res<Assets<GltfNode>>,
     gltf_meshes: Res<Assets<GltfMesh>>,
-    meshes: Res<Assets<Mesh>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut floor_query: Query<(&mut FloorModelAsset, &Transform)>,
 ) {
     for (mut floor, transform) in &mut floor_query {
@@ -416,6 +418,19 @@ pub fn update_floor_physics_from_gltf(
                         }
                     }
                 }
+                // Trees are spawned only once the exact floor trimesh exists so their Y positions
+                // are sampled from the terrain geometry.
+                nw_midgardr::spawn_trees(&mut commands, &mut meshes, &mut materials, |x, z| {
+                    match physics.0.ground_height_at(x, z) {
+                        Ok(height) => height,
+                        Err(error) => {
+                            warn!(
+                                "Could not sample floor height for tree at ({x:.1}, {z:.1}): {error}"
+                            );
+                            None
+                        }
+                    }
+                });
                 floor.applied_exact_shape = true;
                 let (min_y, max_y) = vertices.iter().fold(
                     (f32::INFINITY, f32::NEG_INFINITY),
@@ -431,6 +446,37 @@ pub fn update_floor_physics_from_gltf(
                 error!("Failed to create floor physics trimesh from models/floor.glb: {error}");
                 floor.applied_exact_shape = true;
             }
+        }
+    }
+}
+
+/// Applies live video settings (view distance/fog, dynamic shadows) to the active scene.
+pub fn apply_render_settings(
+    settings: Option<Res<GameSettings>>,
+    mut cameras: Query<&mut DistanceFog, With<PlayerCamera>>,
+    mut directional_lights: Query<&mut DirectionalLight>,
+    mut point_lights: Query<&mut PointLight>,
+) {
+    let Some(settings) = settings else {
+        return;
+    };
+    let view_distance = settings.view_distance.clamp(20.0, 500.0);
+    for mut fog in &mut cameras {
+        if let FogFalloff::Linear { start, end } = &mut fog.falloff
+            && (*end - view_distance).abs() > 0.001
+        {
+            *start = (view_distance * 0.2).max(1.0);
+            *end = view_distance;
+        }
+    }
+    for mut light in &mut directional_lights {
+        if light.shadow_maps_enabled != settings.shadows {
+            light.shadow_maps_enabled = settings.shadows;
+        }
+    }
+    for mut light in &mut point_lights {
+        if light.shadow_maps_enabled != settings.shadows {
+            light.shadow_maps_enabled = settings.shadows;
         }
     }
 }

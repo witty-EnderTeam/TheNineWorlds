@@ -11,14 +11,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Global game settings shared across UI, audio, camera, and renderers.
 #[derive(Resource, Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GameSettings {
     pub master_volume: f32,
     pub music_volume: f32,
     pub sfx_volume: f32,
+    pub mute_audio: bool,
     pub mouse_sensitivity: f32,
+    pub invert_y: bool,
     pub fov_degrees: f32,
+    pub view_distance: f32,
     pub vsync: bool,
+    pub fullscreen: bool,
+    pub shadows: bool,
     pub show_controls_hint: bool,
+    pub show_stats_hud: bool,
+    /// Enables flight and grants infinite stamina while enabled.
+    pub flying: bool,
 }
 
 impl Default for GameSettings {
@@ -27,10 +36,17 @@ impl Default for GameSettings {
             master_volume: 0.85,
             music_volume: 0.70,
             sfx_volume: 0.90,
+            mute_audio: false,
             mouse_sensitivity: 1.0,
+            invert_y: false,
             fov_degrees: 75.0,
+            view_distance: 90.0,
             vsync: true,
+            fullscreen: true,
+            shadows: true,
             show_controls_hint: true,
+            show_stats_hud: false,
+            flying: false,
         }
     }
 }
@@ -353,8 +369,24 @@ fn get_story_path() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::StorySave;
+    use super::{GameSettings, StorySave};
     use crate::world::{NineWorld, PlayerPosition};
+
+    #[test]
+    fn legacy_settings_without_flying_field_disable_flying() {
+        let mut value = serde_json::to_value(GameSettings::default()).expect("settings json");
+        value
+            .as_object_mut()
+            .expect("settings object")
+            .remove("flying");
+        let settings: GameSettings =
+            serde_json::from_value(value).expect("deserialize legacy settings");
+
+        assert!(!settings.flying);
+        assert!(settings.fullscreen);
+        assert!(settings.shadows);
+        assert_eq!(settings.view_distance, 90.0);
+    }
 
     fn story_json(player_position: serde_json::Value) -> serde_json::Value {
         serde_json::json!({

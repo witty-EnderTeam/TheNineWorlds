@@ -14,7 +14,7 @@ pub use modding::{ModDisabled, StableObjectId, WORLD_PILLAR_OBJECT_ID};
 pub use mods_index::{ModEntry, ModsIndex};
 pub use player::{
     AvatarAnimation, AvatarBone, AvatarPart, AvatarPartType, CameraLook, FireLight, GameControlSet,
-    PhysicsClock, PlayerCamera, PlayerPhysics, PlayerPlugin, PlayerStats, RuneKnowledge,
+    Mana, PhysicsClock, PlayerCamera, PlayerPhysics, PlayerPlugin, PlayerStats, RuneKnowledge,
     animate_avatar, control_camera, detect_interactions,
 };
 pub use save::{

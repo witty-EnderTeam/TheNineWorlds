@@ -1,7 +1,9 @@
 use bevy::{
     app::AppExit,
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow},
+    window::{
+        CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowMode,
+    },
 };
 use bevy_egui::{
     EguiContexts, EguiPrimaryContextPass,
@@ -15,7 +17,8 @@ use tracing::info;
 
 use nw_core::{
     ActiveInteraction, CHAT_MESSAGE_VISIBLE_SECS, ChapterProgress, ChatState, GameState,
-    InteractableKind, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave, WorldState,
+    InteractableKind, Mana, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave,
+    WorldState,
 };
 use nw_renderer::CameraLook;
 #[allow(clippy::single_component_path_imports)]
@@ -83,9 +86,10 @@ enum SettingsReturnTarget {
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum SettingsTab {
     #[default]
+    Video,
     Audio,
     Controls,
-    Display,
+    Gameplay,
 }
 
 #[derive(Resource, Default)]
@@ -155,11 +159,23 @@ impl Plugin for MenuPlugin {
             .init_resource::<LogoImage>()
             .init_resource::<WorldState>()
             .init_resource::<PlayerStats>()
+            .init_resource::<Mana>()
             .init_resource::<RuneKnowledge>()
             .init_resource::<ActiveInteraction>()
             .init_resource::<ChatState>()
+            .init_resource::<crate::stats::PerformanceStats>()
             .add_systems(Startup, load_logo)
-            .add_systems(Update, (chat_hotkeys, toggle_pause, apply_vsync))
+            .add_systems(
+                Update,
+                (
+                    chat_hotkeys,
+                    toggle_pause,
+                    apply_window_settings,
+                    crate::stats::record_frame_stats,
+                    crate::stats::toggle_stats_hud,
+                ),
+            )
+            .add_systems(EguiPrimaryContextPass, crate::stats::stats_hud_ui)
             .add_systems(
                 EguiPrimaryContextPass,
                 title_screen_ui.run_if(in_state(GameState::TitleScreen)),
@@ -215,6 +231,7 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(OnEnter(GameState::MultiplayerLobby), unlock_cursor)
             .add_systems(OnEnter(GameState::SettingsMenu), unlock_cursor)
+            .add_systems(OnExit(GameState::SettingsMenu), save_settings_on_exit)
             .add_systems(OnEnter(GameState::Mods), unlock_cursor)
             .add_systems(
                 OnEnter(GameState::Mods),
@@ -541,7 +558,7 @@ fn title_screen_ui(
                                 ui,
                                 "title_settings",
                                 "Settings",
-                                Some("Audio, Controls & Display"),
+                                Some("Video, Audio, Controls & Gameplay"),
                                 None,
                                 theme::CYAN,
                                 false,
@@ -634,6 +651,9 @@ fn title_screen_ui(
                                     control_row(ui, "Look", "Mouse");
                                     control_row(ui, "Sprint", "Ctrl / double-W");
                                     control_row(ui, "Crouch", "Shift");
+                                    control_row(ui, "Jump / Fly", "Space");
+                                    control_row(ui, "Camera Mode", "F4");
+                                    control_row(ui, "Performance HUD", "F5");
                                     control_row(ui, "Chat", "T");
                                     control_row(ui, "Pause / Menu", "Esc");
                                 });
@@ -992,7 +1012,9 @@ fn pause_menu_ui(
                             control_row(ui, "Camera", "Mouse");
                             control_row(ui, "Sprint", "Ctrl / double-W");
                             control_row(ui, "Crouch", "Shift");
-                            control_row(ui, "Jump", "Space");
+                            control_row(ui, "Jump / Fly", "Space");
+                            control_row(ui, "Camera Mode", "F4");
+                            control_row(ui, "Performance HUD", "F5");
                             control_row(ui, "Chat", "T");
                             control_row(ui, "Resume", "Esc");
 
@@ -1099,7 +1121,8 @@ fn settings_menu_ui(
     }
 
     let viewport = context.viewport_rect();
-    let panel_width = (viewport.width() - 64.0).clamp(320.0, 560.0);
+    let panel_width = (viewport.width() - 48.0).clamp(360.0, 640.0);
+    let content_height = (viewport.height() - 330.0).clamp(180.0, 460.0);
 
     egui::Area::new(Id::new("settings_modal"))
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -1108,18 +1131,36 @@ fn settings_menu_ui(
             norse_modal_frame().show(ui, |ui| {
                 ui.set_width(panel_width);
 
-                ui.label(
-                    RichText::new("CONFIGURATION")
-                        .font(FontId::monospace(11.5))
-                        .color(theme::ACCENT),
-                );
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new("SETTINGS")
-                        .font(FontId::proportional(28.0))
-                        .color(theme::TEXT_PRIMARY)
-                        .strong(),
-                );
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new("CONFIGURATION")
+                                .font(FontId::monospace(11.5))
+                                .color(theme::ACCENT),
+                        );
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new("SETTINGS")
+                                .font(FontId::proportional(28.0))
+                                .color(theme::TEXT_PRIMARY)
+                                .strong(),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new("LIVE PREVIEW")
+                                    .font(FontId::monospace(10.0))
+                                    .color(theme::CYAN),
+                            );
+                            ui.label(
+                                RichText::new("Changes apply instantly and save on exit.")
+                                    .font(FontId::proportional(11.0))
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        });
+                    });
+                });
 
                 ui.add_space(12.0);
                 draw_rune_divider(ui, panel_width, theme::ACCENT);
@@ -1127,11 +1168,12 @@ fn settings_menu_ui(
 
                 // Category Tabs
                 ui.horizontal(|ui| {
-                    let tab_width = (panel_width - 16.0) / 3.0;
+                    let tab_width = (panel_width - 24.0) / 4.0;
                     for (tab, label) in [
+                        (SettingsTab::Video, "Video"),
                         (SettingsTab::Audio, "Audio"),
                         (SettingsTab::Controls, "Controls"),
-                        (SettingsTab::Display, "Display"),
+                        (SettingsTab::Gameplay, "Gameplay"),
                     ] {
                         let selected = nav.active_settings_tab == tab;
                         if tab_button(ui, label, selected, tab_width).clicked() {
@@ -1140,68 +1182,150 @@ fn settings_menu_ui(
                     }
                 });
 
-                ui.add_space(18.0);
+                ui.add_space(16.0);
 
-                norse_card_frame().show(ui, |ui| {
-                    ui.set_width(panel_width - 32.0);
-                    ui.set_min_height(180.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("settings_scroll")
+                    .max_height(content_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        norse_card_frame().show(ui, |ui| {
+                            ui.set_width(panel_width - 32.0);
+                            ui.set_min_height(content_height - 32.0);
 
-                    match nav.active_settings_tab {
-                        SettingsTab::Audio => {
-                            percentage_slider(ui, "Master Volume", &mut settings.master_volume);
-                            ui.add_space(10.0);
-                            percentage_slider(ui, "Music Volume", &mut settings.music_volume);
-                            ui.add_space(10.0);
-                            percentage_slider(ui, "Effects Volume", &mut settings.sfx_volume);
-                        }
-                        SettingsTab::Controls => {
-                            setting_slider(
-                                ui,
-                                "Mouse Sensitivity",
-                                &mut settings.mouse_sensitivity,
-                                0.2..=3.0,
-                                |v| format!("{v:.2}x"),
-                            );
-                            ui.add_space(12.0);
-                            setting_slider(
-                                ui,
-                                "Field of View",
-                                &mut settings.fov_degrees,
-                                60.0..=110.0,
-                                |v| format!("{v:.0}°"),
-                            );
-                        }
-                        SettingsTab::Display => {
-                            ui.checkbox(
-                                &mut settings.vsync,
-                                RichText::new("Vertical Sync (VSync)")
-                                    .font(FontId::proportional(14.0))
-                                    .color(theme::TEXT_PRIMARY),
-                            );
-                            ui.label(
-                                RichText::new("Synchronizes frame rate with your monitor refresh.")
-                                    .font(FontId::proportional(12.0))
-                                    .color(theme::TEXT_MUTED),
-                            );
+                            match nav.active_settings_tab {
+                                SettingsTab::Video => {
+                                    setting_section_header(ui, "DISPLAY");
+                                    setting_toggle(
+                                        ui,
+                                        "Fullscreen",
+                                        "Use borderless fullscreen on the current monitor.",
+                                        &mut settings.fullscreen,
+                                    );
+                                    setting_toggle(
+                                        ui,
+                                        "Vertical Sync (VSync)",
+                                        "Synchronize frame rate with your monitor refresh rate.",
+                                        &mut settings.vsync,
+                                    );
+                                    setting_toggle(
+                                        ui,
+                                        "Dynamic Shadows",
+                                        "Cast shadow maps from the sun and local lights.",
+                                        &mut settings.shadows,
+                                    );
+                                    ui.add_space(4.0);
+                                    setting_slider(
+                                        ui,
+                                        "Field of View",
+                                        &mut settings.fov_degrees,
+                                        60.0..=110.0,
+                                        |v| format!("{v:.0}°"),
+                                    );
+                                    ui.add_space(10.0);
+                                    setting_slider(
+                                        ui,
+                                        "View Distance",
+                                        &mut settings.view_distance,
+                                        40.0..=200.0,
+                                        |v| format!("{v:.0} m"),
+                                    );
+                                    ui.label(
+                                        RichText::new(
+                                            "Distance before terrain fades into the realm's fog.",
+                                        )
+                                        .font(FontId::proportional(12.0))
+                                        .color(theme::TEXT_MUTED),
+                                    );
+                                }
+                                SettingsTab::Audio => {
+                                    setting_section_header(ui, "MIX");
+                                    percentage_slider(
+                                        ui,
+                                        "Master Volume",
+                                        &mut settings.master_volume,
+                                    );
+                                    ui.add_space(10.0);
+                                    percentage_slider(
+                                        ui,
+                                        "Music Volume",
+                                        &mut settings.music_volume,
+                                    );
+                                    ui.add_space(10.0);
+                                    percentage_slider(
+                                        ui,
+                                        "Effects Volume",
+                                        &mut settings.sfx_volume,
+                                    );
+                                    ui.add_space(6.0);
+                                    setting_toggle(
+                                        ui,
+                                        "Mute All Audio",
+                                        "Silence music and sound effects without changing volumes.",
+                                        &mut settings.mute_audio,
+                                    );
+                                }
+                                SettingsTab::Controls => {
+                                    setting_section_header(ui, "MOUSE & CAMERA");
+                                    setting_slider(
+                                        ui,
+                                        "Mouse Sensitivity",
+                                        &mut settings.mouse_sensitivity,
+                                        0.2..=3.0,
+                                        |v| format!("{v:.2}x"),
+                                    );
+                                    ui.add_space(10.0);
+                                    setting_toggle(
+                                        ui,
+                                        "Invert Y-Axis",
+                                        "Flip vertical mouse look.",
+                                        &mut settings.invert_y,
+                                    );
+                                    ui.add_space(4.0);
+                                    draw_rune_divider(ui, panel_width - 32.0, theme::BORDER_ACCENT);
+                                    ui.add_space(10.0);
+                                    setting_section_header(ui, "KEYBINDINGS");
+                                    control_row(ui, "Move", "W A S D");
+                                    control_row(ui, "Look", "Mouse");
+                                    control_row(ui, "Sprint", "Ctrl / double-W");
+                                    control_row(ui, "Crouch", "Shift");
+                                    control_row(ui, "Jump / Fly", "Space");
+                                    control_row(ui, "Camera Mode", "F4");
+                                    control_row(ui, "Performance HUD", "F5");
+                                    control_row(ui, "Interact", "E");
+                                    control_row(ui, "Chat", "T");
+                                    control_row(ui, "Pause / Back", "Esc");
+                                }
+                                SettingsTab::Gameplay => {
+                                    setting_section_header(ui, "MOVEMENT");
+                                    setting_toggle(
+                                        ui,
+                                        "Enable Flying",
+                                        "Take off with a mid-air Space press. Holding Space ascends and Shift descends; double-tap Space to land. Grants infinite stamina.",
+                                        &mut settings.flying,
+                                    );
+                                    ui.add_space(4.0);
+                                    draw_rune_divider(ui, panel_width - 32.0, theme::BORDER_ACCENT);
+                                    ui.add_space(10.0);
+                                    setting_section_header(ui, "INTERFACE");
+                                    setting_toggle(
+                                        ui,
+                                        "Show Controls Hints",
+                                        "Display a compact keybinding strip in the corner of the HUD.",
+                                        &mut settings.show_controls_hint,
+                                    );
+                                    setting_toggle(
+                                        ui,
+                                        "Show Performance Stats (F5)",
+                                        "Overlay FPS, 1% / 0.1% lows, average frame time, and a frame-time graph.",
+                                        &mut settings.show_stats_hud,
+                                    );
+                                }
+                            }
+                        });
+                    });
 
-                            ui.add_space(14.0);
-
-                            ui.checkbox(
-                                &mut settings.show_controls_hint,
-                                RichText::new("Show HUD Control Hints")
-                                    .font(FontId::proportional(14.0))
-                                    .color(theme::TEXT_PRIMARY),
-                            );
-                            ui.label(
-                                RichText::new("Displays subtle key prompts while exploring.")
-                                    .font(FontId::proportional(12.0))
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        }
-                    }
-                });
-
-                ui.add_space(18.0);
+                ui.add_space(16.0);
 
                 ui.horizontal(|ui| {
                     if compact_action_button(
@@ -1217,8 +1341,14 @@ fn settings_menu_ui(
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if compact_action_button(ui, "settings_back", "Back", theme::ACCENT, 140.0)
-                            .clicked()
+                        if compact_action_button(
+                            ui,
+                            "settings_back",
+                            "Apply & Back",
+                            theme::ACCENT,
+                            150.0,
+                        )
+                        .clicked()
                         {
                             settings.save();
                             match nav.settings_return_to {
@@ -1236,6 +1366,67 @@ fn settings_menu_ui(
         });
 
     Ok(())
+}
+
+fn setting_section_header(ui: &mut egui::Ui, title: &str) {
+    ui.label(
+        RichText::new(title)
+            .font(FontId::monospace(11.0))
+            .color(theme::CYAN),
+    );
+    ui.add_space(8.0);
+}
+
+fn setting_toggle(ui: &mut egui::Ui, label: &str, description: &str, value: &mut bool) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.set_max_width((ui.available_width() - 64.0).max(120.0));
+            ui.label(
+                RichText::new(label)
+                    .font(FontId::proportional(14.0))
+                    .color(theme::TEXT_PRIMARY),
+            );
+            ui.label(
+                RichText::new(description)
+                    .font(FontId::proportional(11.5))
+                    .color(theme::TEXT_MUTED),
+            );
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let (rect, response) = ui.allocate_exact_size(Vec2::new(46.0, 22.0), Sense::click());
+            if response.clicked() {
+                *value = !*value;
+                changed = true;
+            }
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let t = ui
+                .ctx()
+                .animate_bool_responsive(Id::new(("setting_toggle", label)), *value);
+            let track = lerp_color(Color32::from_rgb(20, 28, 44), theme::ACCENT, t);
+            let painter = ui.painter();
+            painter.rect_filled(rect, CornerRadius::same(11), track);
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(11),
+                Stroke::new(
+                    1.0,
+                    if *value {
+                        theme::ACCENT_BRIGHT
+                    } else {
+                        theme::BORDER_SUBTLE
+                    },
+                ),
+                StrokeKind::Inside,
+            );
+            let knob_x = rect.left() + 11.0 + (rect.width() - 22.0) * t;
+            painter.circle_filled(Pos2::new(knob_x, rect.center().y), 7.5, theme::TEXT_PRIMARY);
+        });
+    });
+    ui.add_space(10.0);
+    changed
 }
 
 // ============================================================================
@@ -1461,21 +1652,37 @@ fn toggle_pause(
     }
 }
 
-/// Applies the VSync setting to the primary window whenever settings change.
-fn apply_vsync(settings: Res<GameSettings>, mut windows: Query<&mut Window, With<PrimaryWindow>>) {
+/// Applies VSync and window-mode settings to the primary window whenever they change.
+fn apply_window_settings(
+    settings: Res<GameSettings>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
     if !settings.is_changed() {
         return;
     }
-    let mode = if settings.vsync {
+    let present_mode = if settings.vsync {
         PresentMode::AutoVsync
     } else {
         PresentMode::AutoNoVsync
     };
+    let window_mode = if settings.fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    };
     for mut window in &mut windows {
-        if window.present_mode != mode {
-            window.present_mode = mode;
+        if window.present_mode != present_mode {
+            window.present_mode = present_mode;
+        }
+        if window.mode != window_mode {
+            window.mode = window_mode;
         }
     }
+}
+
+/// Persists settings whenever the settings screen is exited, including via Escape.
+fn save_settings_on_exit(settings: Res<GameSettings>) {
+    settings.save();
 }
 
 fn lock_cursor(mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>) {
@@ -2098,6 +2305,7 @@ fn ingame_hud_ui(
     mut contexts: EguiContexts,
     settings: Res<GameSettings>,
     stats: Res<PlayerStats>,
+    mana: Res<Mana>,
     mut interaction: ResMut<ActiveInteraction>,
     knowledge: Res<RuneKnowledge>,
     look: Res<CameraLook>,
@@ -2220,9 +2428,9 @@ fn ingame_hud_ui(
                 });
         });
 
-    // 2. Player Health & Stamina in bottom left
+    // 2. Player Health, Stamina & Mana in bottom left
     egui::Area::new(Id::new("ingame_vitals_hud"))
-        .fixed_pos(Pos2::new(24.0, viewport.height() - 92.0))
+        .fixed_pos(Pos2::new(24.0, viewport.height() - 124.0))
         .order(Order::Foreground)
         .show(context, |ui| {
             egui::Frame::new()
@@ -2311,6 +2519,47 @@ fn ingame_hud_ui(
 
                         ui.label(
                             RichText::new(format!("{:.0}", stats.stamina))
+                                .font(FontId::monospace(10.5))
+                                .color(theme::TEXT_PRIMARY),
+                        );
+                    });
+
+                    ui.add_space(4.0);
+
+                    // Mana row
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("MP")
+                                .font(FontId::monospace(11.0))
+                                .color(theme::CYAN),
+                        );
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::new(135.0, 10.0), Sense::hover());
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            rect,
+                            CornerRadius::same(3),
+                            Color32::from_rgb(18, 24, 42),
+                        );
+                        let mana_ratio = mana.ratio();
+                        let fill_rect = Rect::from_min_size(
+                            rect.min,
+                            Vec2::new(rect.width() * mana_ratio, rect.height()),
+                        );
+                        painter.rect_filled(
+                            fill_rect,
+                            CornerRadius::same(3),
+                            Color32::from_rgb(72, 112, 214),
+                        );
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::same(3),
+                            Stroke::new(1.0, theme::BORDER_SUBTLE),
+                            StrokeKind::Inside,
+                        );
+
+                        ui.label(
+                            RichText::new(format!("{}/{}", mana.current, mana.max))
                                 .font(FontId::monospace(10.5))
                                 .color(theme::TEXT_PRIMARY),
                         );
@@ -2462,10 +2711,7 @@ fn ingame_hud_ui(
     // 5. Controls Guide Pill in bottom-right corner
     if settings.show_controls_hint {
         egui::Area::new(Id::new("ingame_controls_guide"))
-            .fixed_pos(Pos2::new(
-                viewport.width() - 520.0,
-                viewport.height() - 42.0,
-            ))
+            .anchor(Align2::RIGHT_BOTTOM, [-12.0, -10.0])
             .order(Order::Foreground)
             .show(context, |ui| {
                 egui::Frame::new()
@@ -2479,7 +2725,9 @@ fn ingame_hud_ui(
                                 ("WASD", "Move"),
                                 ("Ctrl", "Sprint"),
                                 ("Shift", "Crouch"),
-                                ("Space", "Jump"),
+                                ("Space", "Jump/Fly"),
+                                ("F4", "Camera"),
+                                ("F5", "Stats"),
                                 ("T", "Chat"),
                                 ("E", "Interact"),
                                 ("Esc", "Menu"),

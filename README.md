@@ -15,7 +15,8 @@ Mod projects build into their own `<mod>/target/` directory through the
 
 ## Controls
 
-- **F5** cycles between first-person, third-person, and front-facing camera views.
+- **F4** cycles between first-person, third-person, and front-facing camera views.
+- **F5** toggles the performance stats HUD (FPS, 1% / 0.1% lows, average frame time, and frame-time graph).
 - In third-person views, mouse movement persistently rotates the camera and
   pivots the player; vertical movement raises or lowers the camera.
 - In third-person views, hold **right mouse** and move the mouse to orbit; release

@@ -1,11 +1,10 @@
 #![allow(clippy::type_complexity)]
 
+use crate::physics_state::GodmodeFlight;
 use crate::physics_state::{
     AvatarAnimation, CameraLook, FireLight, MovementModifiers, PhysicsClock, PlayerCameraMode,
     PlayerPhysics, PlayerRespawn, REST_ANIMATION_RESET_SECONDS,
 };
-#[cfg(debug_assertions)]
-use crate::physics_state::{GodmodeFlight, godmode_enabled};
 use crate::scene::{FloorModelPart, PlayerModelPart, PlayerModelRoot};
 use bevy::{
     app::AppExit,
@@ -55,7 +54,7 @@ pub fn control_camera(
         ResMut<PlayerPhysics>,
         ResMut<PhysicsClock>,
     ),
-    #[cfg(debug_assertions)] mut godmode_flight: ResMut<GodmodeFlight>,
+    mut godmode_flight: ResMut<GodmodeFlight>,
     mut camera: Query<(&mut Transform, &mut Projection), With<PlayerCamera>>,
     camera_obstacles: Query<
         (&Aabb, &GlobalTransform),
@@ -84,33 +83,37 @@ pub fn control_camera(
     let delta_secs = time.delta_secs().min(0.05);
     let movement_blocked = chat.blocks_movement();
 
-    if keys.just_pressed(KeyCode::F5) {
+    if keys.just_pressed(KeyCode::F4) {
         look.mode = look.mode.next();
         look.orbit_yaw = 0.0;
         look.orbit_pitch = 0.0;
     }
+
+    let pitch_sign = if settings.invert_y { -1.0 } else { 1.0 };
 
     look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(0.8, 14.0);
 
     match look.mode {
         PlayerCameraMode::FirstPerson => {
             look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
-            look.pitch =
-                (look.pitch - mouse_motion.delta.y * sensitivity).clamp(-FRAC_PI_2, FRAC_PI_2);
+            look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity * pitch_sign)
+                .clamp(-FRAC_PI_2, FRAC_PI_2);
         }
         PlayerCameraMode::ThirdPerson | PlayerCameraMode::FacingPlayer => {
             if mouse_buttons.pressed(MouseButton::Right) {
                 look.orbit_yaw = (look.orbit_yaw + mouse_motion.delta.x * sensitivity + PI)
                     .rem_euclid(2.0 * PI)
                     - PI;
-                look.orbit_pitch = (look.orbit_pitch + mouse_motion.delta.y * sensitivity).clamp(
-                    -FRAC_PI_2 - look.camera_pitch,
-                    FRAC_PI_2 - look.camera_pitch,
-                );
+                look.orbit_pitch =
+                    (look.orbit_pitch + mouse_motion.delta.y * sensitivity * pitch_sign).clamp(
+                        -FRAC_PI_2 - look.camera_pitch,
+                        FRAC_PI_2 - look.camera_pitch,
+                    );
             } else {
                 if !mouse_buttons.just_released(MouseButton::Right) {
                     look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
-                    look.camera_pitch = (look.camera_pitch + mouse_motion.delta.y * sensitivity)
+                    look.camera_pitch = (look.camera_pitch
+                        + mouse_motion.delta.y * sensitivity * pitch_sign)
                         .clamp(-FRAC_PI_2, FRAC_PI_2);
                 }
                 let return_factor = (-CAMERA_RETURN_SPEED * delta_secs).exp();
@@ -140,18 +143,11 @@ pub fn control_camera(
     let forward = Vec3::new(look.yaw.sin(), 0.0, -look.yaw.cos());
     let right = Vec3::new(look.yaw.cos(), 0.0, look.yaw.sin());
     let mut movement = Vec3::ZERO;
-    #[cfg(debug_assertions)]
     let mut vertical_fly = 0.0_f32;
-    #[cfg(not(debug_assertions))]
-    let vertical_fly = 0.0_f32;
 
     modifiers.w_tap_timer = (modifiers.w_tap_timer + delta_secs).min(10.0);
-
-    #[cfg(debug_assertions)]
-    {
-        godmode_flight.fly_space_tap_timer =
-            (godmode_flight.fly_space_tap_timer + delta_secs).min(10.0);
-    }
+    godmode_flight.fly_space_tap_timer =
+        (godmode_flight.fly_space_tap_timer + delta_secs).min(10.0);
 
     let floor_ready = physics.0.has_floor();
     let control_enabled = !movement_blocked && floor_ready;
@@ -184,10 +180,15 @@ pub fn control_camera(
         modifiers.is_crouching = false;
     }
 
-    #[cfg(debug_assertions)]
-    let mut flying = godmode_enabled() && godmode_flight.flying;
-    #[cfg(not(debug_assertions))]
-    let flying = false;
+    // Disabling the flying setting immediately drops the player out of flight.
+    if !settings.flying && godmode_flight.flying {
+        if let Err(error) = set_fly_mode(&mut physics, &mut godmode_flight, false) {
+            error!("Could not exit fly mode: {error}");
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    let mut flying = settings.flying && godmode_flight.flying;
 
     let grounded = if flying {
         false
@@ -209,8 +210,7 @@ pub fn control_camera(
         let shift_held = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
         modifiers.is_crouching = shift_held && grounded && !flying;
 
-        #[cfg(debug_assertions)]
-        if godmode_enabled() {
+        if settings.flying {
             if keys.just_pressed(KeyCode::Space) {
                 if godmode_flight.flying {
                     if godmode_flight.fly_space_tap_timer <= DOUBLE_TAP_WINDOW_SECS {
@@ -261,18 +261,6 @@ pub fn control_camera(
                 }
             }
         }
-
-        #[cfg(not(debug_assertions))]
-        if keys.just_pressed(KeyCode::Space) {
-            match physics.0.jump() {
-                Ok(jumped) => is_airborne |= jumped,
-                Err(error) => {
-                    error!("Could not jump: {error}");
-                    exit.write(AppExit::error());
-                    return;
-                }
-            }
-        }
     }
 
     let ctrl_sprint = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
@@ -285,6 +273,7 @@ pub fn control_camera(
         sprint_requested,
         is_airborne && !flying,
         delta_secs,
+        settings.flying,
     );
     if modifiers.is_crouching {
         speed *= CROUCH_SPEED_FACTOR;
@@ -300,10 +289,7 @@ pub fn control_camera(
         }
     }
 
-    #[cfg(debug_assertions)]
     let is_moving = movement != Vec3::ZERO || (flying && vertical_fly.abs() > 0.001);
-    #[cfg(not(debug_assertions))]
-    let is_moving = movement != Vec3::ZERO;
     anim.is_moving = movement != Vec3::ZERO;
     anim.is_moving_backwards = movement != Vec3::ZERO && movement.dot(forward) < -0.001;
     anim.is_sprinting = stats.is_sprinting;
@@ -482,7 +468,6 @@ pub fn control_camera(
     }
 }
 
-#[cfg(debug_assertions)]
 fn set_fly_mode(
     physics: &mut PlayerPhysics,
     flight: &mut GodmodeFlight,
@@ -563,8 +548,18 @@ fn movement_speed(
     sprint_requested: bool,
     is_airborne: bool,
     delta_secs: f32,
+    infinite_stamina: bool,
 ) -> f32 {
-    stats.update(is_moving, sprint_requested && !is_airborne, delta_secs)
+    if infinite_stamina {
+        stats.stamina = stats.max_stamina;
+        stats.is_exhausted = false;
+    }
+    let speed = stats.update(is_moving, sprint_requested && !is_airborne, delta_secs);
+    if infinite_stamina {
+        stats.stamina = stats.max_stamina;
+        stats.is_exhausted = false;
+    }
+    speed
 }
 
 pub fn flicker_fire_light(time: Res<Time>, mut lights: Query<(&FireLight, &mut PointLight)>) {
@@ -738,7 +733,7 @@ mod tests {
     fn airborne_player_cannot_sprint() {
         let mut stats = PlayerStats::default();
 
-        let speed = movement_speed(&mut stats, true, true, true, 0.1);
+        let speed = movement_speed(&mut stats, true, true, true, 0.1, false);
 
         assert_eq!(speed, 4.6);
         assert!(!stats.is_sprinting);
@@ -748,9 +743,21 @@ mod tests {
     fn grounded_player_can_still_sprint() {
         let mut stats = PlayerStats::default();
 
-        let speed = movement_speed(&mut stats, true, true, false, 0.1);
+        let speed = movement_speed(&mut stats, true, true, false, 0.1, false);
 
         assert_eq!(speed, 8.2);
         assert!(stats.is_sprinting);
+    }
+
+    #[test]
+    fn flying_setting_keeps_stamina_full() {
+        let mut stats = PlayerStats::default();
+        stats.stamina = 1.0;
+
+        let speed = movement_speed(&mut stats, true, true, false, 1.0, true);
+
+        assert_eq!(speed, 8.2);
+        assert_eq!(stats.stamina, stats.max_stamina);
+        assert!(!stats.is_exhausted);
     }
 }

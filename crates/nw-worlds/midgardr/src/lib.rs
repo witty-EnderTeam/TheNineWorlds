@@ -81,12 +81,36 @@ fn apply_house_wood_material(
     }
 }
 
+/// XZ positions for Midgardr's trees.
+pub const TREE_POSITIONS: &[(f32, f32)] = &[
+    (-18.0, -14.0),
+    (-22.0, -5.0),
+    (-19.0, 8.0),
+    (-24.0, 18.0),
+    (-14.0, 22.0),
+    (-6.0, 24.0),
+    (8.0, 22.0),
+    (18.0, 21.0),
+    (23.0, 14.0),
+    (25.0, -3.0),
+    (22.0, -16.0),
+    (15.0, -23.0),
+    (3.0, -25.0),
+    (-9.0, -22.0),
+    (-28.0, -22.0),
+    (-32.0, 2.0),
+    (29.0, 26.0),
+    (31.0, -19.0),
+    (12.0, -30.0),
+];
+
 pub fn spawn_scene(
     commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+    _meshes: &mut Assets<Mesh>,
+    _materials: &mut Assets<StandardMaterial>,
     asset_server: &AssetServer,
 ) {
+    // A fixed, nearly overhead sun with a slight tilt. The game has no day/night cycle.
     commands.spawn((
         DirectionalLight {
             illuminance: 16_000.0,
@@ -94,60 +118,9 @@ pub fn spawn_scene(
             color: Color::srgb(1.0, 0.92, 0.80),
             ..default()
         },
-        Transform::from_xyz(22.0, 26.0, 18.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(7.0, 40.0, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
         WorldEntity,
     ));
-
-    let pine_bark_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.24, 0.16, 0.10),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let pine_needle_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.12, 0.28, 0.14),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let tree_positions = [
-        (-18.0, -14.0),
-        (-22.0, -5.0),
-        (-19.0, 8.0),
-        (-24.0, 18.0),
-        (-14.0, 22.0),
-        (-6.0, 24.0),
-        (8.0, 22.0),
-        (18.0, 21.0),
-        (23.0, 14.0),
-        (25.0, -3.0),
-        (22.0, -16.0),
-        (15.0, -23.0),
-        (3.0, -25.0),
-        (-9.0, -22.0),
-        (-28.0, -22.0),
-        (-32.0, 2.0),
-        (29.0, 26.0),
-        (31.0, -19.0),
-        (12.0, -30.0),
-    ];
-
-    for (index, &(x, z)) in tree_positions.iter().enumerate() {
-        let trunk_height = 4.2 + (index % 3) as f32 * 0.5;
-        commands.spawn((
-            Mesh3d(meshes.add(Cylinder::new(0.26, trunk_height))),
-            MeshMaterial3d(pine_bark_material.clone()),
-            Transform::from_xyz(x, trunk_height * 0.5, z),
-            WorldEntity,
-        ));
-
-        for (height_offset, radius, height) in [(1.2, 1.9, 2.4), (2.4, 1.5, 2.0), (3.4, 1.0, 1.6)] {
-            commands.spawn((
-                Mesh3d(meshes.add(Cone::new(radius, height))),
-                MeshMaterial3d(pine_needle_material.clone()),
-                Transform::from_xyz(x, trunk_height * 0.65 + height_offset, z),
-                WorldEntity,
-            ));
-        }
-    }
 
     commands.spawn((
         WorldAssetRoot(
@@ -163,11 +136,50 @@ pub fn spawn_scene(
         PointLight {
             color: Color::srgb(1.0, 0.82, 0.62),
             intensity: 3_500.0,
-            range: 12.0,
+            range: 42.0,
             shadow_maps_enabled: true,
             ..default()
         },
         Transform::from_xyz(10.0, 5.0, 8.0),
         WorldEntity,
     ));
+}
+
+/// Spawns Midgardr's trees, placing each one on the terrain height returned for its XZ position.
+pub fn spawn_trees(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    mut ground_height_at: impl FnMut(f32, f32) -> Option<f32>,
+) {
+    let pine_bark_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.24, 0.16, 0.10),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let pine_needle_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.12, 0.28, 0.14),
+        perceptual_roughness: 0.85,
+        ..default()
+    });
+
+    for (index, &(x, z)) in TREE_POSITIONS.iter().enumerate() {
+        let ground_y = ground_height_at(x, z).unwrap_or(0.0);
+        let trunk_height = 4.2 + (index % 3) as f32 * 0.5;
+        commands.spawn((
+            Mesh3d(meshes.add(Cylinder::new(0.26, trunk_height))),
+            MeshMaterial3d(pine_bark_material.clone()),
+            Transform::from_xyz(x, ground_y + trunk_height * 0.5, z),
+            WorldEntity,
+        ));
+
+        for (height_offset, radius, height) in [(1.2, 1.9, 2.4), (2.4, 1.5, 2.0), (3.4, 1.0, 1.6)] {
+            commands.spawn((
+                Mesh3d(meshes.add(Cone::new(radius, height))),
+                MeshMaterial3d(pine_needle_material.clone()),
+                Transform::from_xyz(x, ground_y + trunk_height * 0.65 + height_offset, z),
+                WorldEntity,
+            ));
+        }
+    }
 }
