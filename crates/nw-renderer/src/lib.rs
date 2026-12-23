@@ -10,7 +10,7 @@ pub use physics_state::{
 };
 #[cfg(debug_assertions)]
 pub use physics_state::{GODMODE, godmode_enabled};
-pub use scene::{spawn_world_scene, update_floor_physics_from_gltf};
+pub use scene::{despawn_world_scene, spawn_world_scene, update_floor_physics_from_gltf};
 pub use water::{WaterMaterial, WaterTime, apply_water_material, update_water_time};
 
 use bevy::prelude::*;
@@ -44,6 +44,7 @@ impl Plugin for NineWorldsPlugin {
             .init_resource::<PlayerRespawn>()
             .init_resource::<nw_core::ChatState>()
             .init_resource::<water::WaterTime>()
+            .init_resource::<scene::SpawnedWorld>()
             .init_resource::<physics_state::GodmodeFlight>()
             .insert_resource(PhysicsSettings::load_or_default());
 

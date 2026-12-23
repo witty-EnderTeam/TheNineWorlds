@@ -6,7 +6,7 @@ use bevy::{
     },
 };
 use bevy_egui::{
-    EguiContexts, EguiPrimaryContextPass,
+    EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass, PrimaryEguiContext,
     egui::{
         self, Align2, Color32, ColorImage, CornerRadius, FontId, Id, LayerId, Margin, Order, Pos2,
         Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2,
@@ -20,7 +20,7 @@ use nw_core::{
     InteractableKind, Mana, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave,
     WorldState,
 };
-use nw_renderer::CameraLook;
+use nw_renderer::{CameraLook, despawn_world_scene};
 #[allow(clippy::single_component_path_imports)]
 use webbrowser;
 
@@ -98,6 +98,9 @@ struct MenuNavigation {
     settings_return_to: SettingsReturnTarget,
     active_settings_tab: SettingsTab,
     confirm_quit_to_title: bool,
+    /// True once the current play session has been initialized from disk. Pausing and resuming
+    /// must not re-enter the load path or respawn the scene.
+    session_active: bool,
 }
 
 #[derive(Resource, Default)]
@@ -148,6 +151,14 @@ impl AvatarPose {
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
+        // We manage the primary egui context ourselves on a persistent UI camera. Letting
+        // bevy_egui auto-attach it to the first camera breaks every menu/HUD as soon as that
+        // camera is despawned (for example when leaving the title screen).
+        app.init_resource::<EguiGlobalSettings>();
+        app.world_mut()
+            .resource_mut::<EguiGlobalSettings>()
+            .auto_create_primary_context = false;
+
         app.init_state::<GameState>()
             .init_resource::<MultiplayerConfig>()
             .insert_resource(GameSettings::load_or_default())
@@ -164,7 +175,7 @@ impl Plugin for MenuPlugin {
             .init_resource::<ActiveInteraction>()
             .init_resource::<ChatState>()
             .init_resource::<crate::stats::PerformanceStats>()
-            .add_systems(Startup, load_logo)
+            .add_systems(Startup, (load_logo, setup_ui_camera))
             .add_systems(
                 Update,
                 (
@@ -210,16 +221,11 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 OnEnter(GameState::Singleplayer),
-                (
-                    lock_cursor,
-                    on_enter_singleplayer,
-                    load_story_on_enter,
-                    despawn_menu_camera,
-                ),
+                (lock_cursor, on_enter_singleplayer, load_story_on_enter),
             )
             .add_systems(
                 OnEnter(GameState::InGameMultiplayer),
-                (lock_cursor, on_enter_multiplayer, despawn_menu_camera),
+                (lock_cursor, on_enter_multiplayer),
             )
             .add_systems(
                 OnEnter(GameState::Paused),
@@ -227,7 +233,7 @@ impl Plugin for MenuPlugin {
             )
             .add_systems(
                 OnEnter(GameState::TitleScreen),
-                (unlock_cursor, reload_save_on_title, setup_menu_camera),
+                (unlock_cursor, reload_save_on_title, despawn_world_scene),
             )
             .add_systems(OnEnter(GameState::MultiplayerLobby), unlock_cursor)
             .add_systems(OnEnter(GameState::SettingsMenu), unlock_cursor)
@@ -240,25 +246,19 @@ impl Plugin for MenuPlugin {
     }
 }
 
-#[derive(Component)]
-struct MenuCamera;
-
-fn setup_menu_camera(mut commands: Commands) {
+/// Spawns the persistent overlay camera that owns the primary egui context. It lives for the
+/// whole application lifetime so menus, the pause screen, and in-game HUDs always have a
+/// valid context regardless of which 3D/menu cameras currently exist.
+fn setup_ui_camera(mut commands: Commands) {
     commands.spawn((
-        MenuCamera,
+        PrimaryEguiContext,
         Camera2d,
         Camera {
-            order: 1,
+            order: 100,
             clear_color: ClearColorConfig::None,
             ..default()
         },
     ));
-}
-
-fn despawn_menu_camera(mut commands: Commands, query: Query<Entity, With<MenuCamera>>) {
-    for entity in &query {
-        commands.entity(entity).despawn();
-    }
 }
 
 /// Holds the decoded logo image (project root `assets/logo.png`) so the
@@ -329,11 +329,18 @@ fn reset_pause_state(mut nav: ResMut<MenuNavigation>) {
 /// On entering singleplayer, load any existing story save and apply it to the
 /// world state so the player resumes where they left off.
 fn load_story_on_enter(
+    mut nav: ResMut<MenuNavigation>,
     mut save: ResMut<SaveFile>,
     mut world_state: ResMut<WorldState>,
     mut player_stats: ResMut<PlayerStats>,
     mut rune_knowledge: ResMut<RuneKnowledge>,
 ) {
+    // Resuming from the pause or settings screen re-enters Singleplayer; keep the live
+    // session intact instead of reloading the save and rebuilding the world.
+    if nav.session_active {
+        return;
+    }
+    nav.session_active = true;
     if let Some(story) = SaveFile::load_story() {
         save.story = Some(story.clone());
         world_state.set_location(story.player_position.world, story.player_position.position);
@@ -369,8 +376,10 @@ fn save_on_pause(
 
 /// When returning to the title screen, reload the full SaveFile so any
 /// settings changes made in the settings menu are reflected.
-fn reload_save_on_title(mut save: ResMut<SaveFile>) {
+fn reload_save_on_title(mut save: ResMut<SaveFile>, mut nav: ResMut<MenuNavigation>) {
     *save = SaveFile::load_or_default();
+    nav.session_active = false;
+    nav.confirm_quit_to_title = false;
 }
 
 // ============================================================================
@@ -1699,15 +1708,20 @@ fn unlock_cursor(mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindo
     }
 }
 
-/// Non-intrusive bottom chat bar. Keeps the game undimmed; movement is gated
-/// via [`ChatState`] while open. Camera look remains active.
-fn chat_ui(mut contexts: EguiContexts, time: Res<Time>, mut chat: ResMut<ChatState>) -> Result {
+/// Non-intrusive bottom-right chat panel. Keeps the game undimmed; movement is
+/// gated via [`ChatState`] while open. Camera look remains active.
+fn chat_ui(
+    mut contexts: EguiContexts,
+    time: Res<Time>,
+    settings: Res<GameSettings>,
+    mut chat: ResMut<ChatState>,
+) -> Result {
     chat.tick(time.delta_secs());
 
     let context = contexts.ctx_mut()?;
     let viewport = context.viewport_rect();
 
-    // Recent messages float above the bar without a full-screen overlay.
+    // Recent messages shown inside the chat box without a full-screen overlay.
     let visible: Vec<_> = chat
         .messages
         .iter()
@@ -1717,73 +1731,92 @@ fn chat_ui(mut contexts: EguiContexts, time: Res<Time>, mut chat: ResMut<ChatSta
         .cloned()
         .collect();
 
-    if !visible.is_empty() {
-        egui::Area::new(Id::new("ingame_chat_log"))
-            .anchor(Align2::LEFT_BOTTOM, [20.0, -58.0])
-            .order(Order::Foreground)
-            .interactable(false)
-            .show(context, |ui| {
-                ui.set_max_width((viewport.width() * 0.45).clamp(280.0, 520.0));
-                for message in visible.iter().rev() {
-                    let fade = (1.0
-                        - ((message.age_secs - (CHAT_MESSAGE_VISIBLE_SECS - 1.5)).max(0.0) / 1.5))
-                        .clamp(0.0, 1.0);
-                    let alpha = (200.0 * fade) as u8;
-                    ui.label(
-                        RichText::new(&message.text)
-                            .font(FontId::proportional(13.0))
-                            .color(Color32::from_rgba_unmultiplied(238, 232, 218, alpha)),
-                    );
-                }
-            });
-    }
-
-    if !chat.open {
+    if visible.is_empty() && !chat.open {
         return Ok(());
     }
 
+    let has_messages = !visible.is_empty();
     let mut submitted = false;
     let mut cancelled = false;
+    let panel_width = (viewport.width() * 0.32).clamp(300.0, 460.0);
+    // Sit above the bottom-right controls bar when it is visible; otherwise anchor
+    // directly to the bottom-right corner.
+    let bottom_offset = if settings.show_controls_hint {
+        44.0
+    } else {
+        12.0
+    };
 
-    egui::Area::new(Id::new("ingame_chat_bar"))
-        .anchor(Align2::CENTER_BOTTOM, [0.0, -16.0])
+    egui::Area::new(Id::new("ingame_chat_panel"))
+        .anchor(Align2::RIGHT_BOTTOM, [-12.0, -bottom_offset])
         .order(Order::Foreground)
+        .interactable(chat.open)
         .show(context, |ui| {
             egui::Frame::new()
-                .fill(Color32::from_rgba_premultiplied(12, 16, 24, 200))
+                .fill(Color32::from_rgba_premultiplied(8, 12, 19, 215))
                 .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
-                .corner_radius(CornerRadius::same(2))
-                .inner_margin(Margin::symmetric(12, 8))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
-                    let bar_width = (viewport.width() * 0.55).clamp(360.0, 720.0);
-                    ui.set_width(bar_width);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("Chat")
-                                .font(FontId::proportional(12.0))
-                                .color(theme::ACCENT),
-                        );
-                        let edit = egui::TextEdit::singleline(&mut chat.draft)
-                            .id(Id::new("ingame_chat_input"))
-                            .desired_width(bar_width - 72.0)
-                            .hint_text("Say something…")
-                            .frame(egui::Frame::NONE);
-                        let response = ui.add(edit);
-                        if chat.request_focus {
-                            response.request_focus();
-                            chat.request_focus = false;
-                        }
-                        if chat.suppress_open_key {
-                            chat.draft.clear();
-                            chat.suppress_open_key = false;
-                        }
-                        if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            submitted = true;
-                        }
-                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                            cancelled = true;
-                        }
-                    });
+                    ui.set_width(panel_width);
+
+                    if has_messages {
+                        ui.vertical(|ui| {
+                            for message in visible.iter().rev() {
+                                let fade = (1.0
+                                    - ((message.age_secs - (CHAT_MESSAGE_VISIBLE_SECS - 1.5))
+                                        .max(0.0)
+                                        / 1.5))
+                                    .clamp(0.0, 1.0);
+                                let alpha = (220.0 * fade) as u8;
+                                ui.label(
+                                    RichText::new(&message.text)
+                                        .font(FontId::proportional(13.0))
+                                        .color(Color32::from_rgba_unmultiplied(
+                                            238, 232, 218, alpha,
+                                        )),
+                                );
+                            }
+                        });
+                    }
+
+                    if chat.open && has_messages {
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.add_space(8.0);
+                    }
+
+                    if chat.open {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("Chat")
+                                    .font(FontId::proportional(12.0))
+                                    .color(theme::ACCENT),
+                            );
+                            let edit = egui::TextEdit::singleline(&mut chat.draft)
+                                .id(Id::new("ingame_chat_input"))
+                                .desired_width((panel_width - 48.0).max(120.0))
+                                .hint_text("Say something…")
+                                .frame(egui::Frame::NONE);
+                            let response = ui.add(edit);
+                            if chat.request_focus {
+                                response.request_focus();
+                                chat.request_focus = false;
+                            }
+                            if chat.suppress_open_key {
+                                chat.draft.clear();
+                                chat.suppress_open_key = false;
+                            }
+                            if response.lost_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            {
+                                submitted = true;
+                            }
+                            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                cancelled = true;
+                            }
+                        });
+                    }
                 });
         });
 

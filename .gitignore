@@ -1,43 +1,40 @@
-# Build artifacts
+# Rust build artifacts
 /target/
 /build/
-
-# Debug files and PDBs
-/target/*.pdb
-/target/*.d
-/target/*.rlib
-
-# Release artifacts
 /release/
+/payload/
+/mjod-cli/target/
+/mjod-cli/dist/
+/mjod-cli/Cargo.lock
 /mods/*/target/
 /mods/*/build/
 
-# Editor / IDE
-/.vscode/
+# Runtime-generated state (written next to the executable)
+settings.json
+physics.json
+save.json
+story_save.json
+
+# Logs, temporary files and backups
 *.log
 *.tmp
 *.bak
 
-# Game/server sub-repositories
+# Editor / IDE
+/.vscode/
+/.idea/
+.claude/
+.cursor/
+
+# Legacy sub-repositories (code lives here, not in this repo)
 /game/
 /server/
 
-# Runtime state saves (generated at runtime)
-/save.json
-/story_save.json
+# User-specific config
+/Cargo.lock.local
 
 # Blender auto-backups and accidental archives
 *.blend1
 *.blend2
 *.zip
 *.tar.gz
-
-# User-specific config
-/Cargo.lock.local
-
-# mjod cli
-/mjod-cli/target/
-/mjod-cli/Cargo.lock
-
-
-/assets/moldy

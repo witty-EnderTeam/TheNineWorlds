@@ -1,0 +1,74 @@
+
+version: 53
+
+jobs:
+- name: Build Nightly
+  steps:
+  - !CheckoutStep
+    name: Checkout
+    withLfs: true
+    withSubmodules: false
+    condition: SUCCESSFUL
+
+  - !CommandStep
+    name: Build and package
+    runInContainer: false
+    interpreter: !PosixInterpreter
+      shell: bash
+      commands: |
+        set -euo pipefail
+        export PATH="$HOME/.cargo/bin:$PATH"
+
+        # Build Linux
+        cargo build --locked --release \
+          --package nw-game \
+          --target x86_64-unknown-linux-gnu
+
+        # Build Windows (GNU cross-compilation)
+        export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+
+        cargo build --locked --release \
+          --package nw-game \
+          --target x86_64-pc-windows-gnu
+
+        # Package Linux
+        mkdir -p package/linux package/windows
+
+        cp target/x86_64-unknown-linux-gnu/release/nw-game \
+          package/linux/TheNineWorlds
+
+        chmod +x package/linux/TheNineWorlds
+
+        # Package Windows
+        cp target/x86_64-pc-windows-gnu/release/nw-game.exe \
+          package/windows/TheNineWorlds.exe
+
+        # Include assets in both packages, if present
+        if [ -d assets ]; then
+          cp -r assets package/linux/assets
+          cp -r assets package/windows/assets
+        fi
+
+        tar -czf TheNineWorlds-linux-x86_64.tar.gz \
+          -C package/linux .
+
+        cd package/windows
+        zip -r ../../TheNineWorlds-windows-x86_64.zip .
+    useTTY: false
+    condition: SUCCESSFUL
+
+  - !PublishArtifactStep
+    name: Publish packages
+    artifacts: |
+      TheNineWorlds-linux-x86_64.tar.gz
+      TheNineWorlds-windows-x86_64.zip
+    condition: SUCCESSFUL
+
+  triggers:
+  - !BranchUpdateTrigger
+    branches: main master
+    userMatch: anyone
+
+  retryCondition: never
+  maxRetries: 0
+  timeout: 7200

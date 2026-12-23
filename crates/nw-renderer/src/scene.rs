@@ -11,7 +11,7 @@ use bevy::{
     world_serialization::WorldInstanceReady,
 };
 use bevy_gltf::{Gltf, GltfLoaderSettings, GltfMesh, GltfNode};
-use nw_core::{GameSettings, NineWorld, PlayerCamera, WorldState};
+use nw_core::{GameSettings, GameState, NineWorld, PlayerCamera, WorldState};
 use nw_midgardr::WorldEntity;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -70,7 +70,7 @@ enum LocomotionAnimation {
 }
 
 #[derive(Resource, Default)]
-pub(crate) struct SpawnedWorld {
+pub struct SpawnedWorld {
     world: Option<NineWorld>,
     location_revision: u64,
 }
@@ -101,7 +101,7 @@ pub fn setup_player_animations(
 }
 
 pub(crate) fn setup_scene(
-    mut spawned_world: Local<SpawnedWorld>,
+    mut spawned_world: ResMut<SpawnedWorld>,
     mut commands: Commands,
     world_entities: Query<Entity, With<WorldEntity>>,
     mut physics: ResMut<PlayerPhysics>,
@@ -110,7 +110,16 @@ pub(crate) fn setup_scene(
     world_state: Res<WorldState>,
     asset_server: Res<AssetServer>,
     player_animation_rig: Res<PlayerAnimationRig>,
+    game_state: Res<State<GameState>>,
 ) {
+    // Never build or rebuild the gameplay scene while sitting in menus or paused.
+    if !matches!(
+        game_state.get(),
+        GameState::Singleplayer | GameState::InGameMultiplayer
+    ) {
+        return;
+    }
+
     let player_position = world_state.player_position;
     let location_revision = world_state.location_revision;
     if spawned_world.world == Some(player_position.world)
@@ -142,6 +151,24 @@ pub(crate) fn setup_scene(
     );
     spawned_world.world = Some(player_position.world);
     spawned_world.location_revision = location_revision;
+}
+
+/// Despawns the active gameplay scene and clears its floor collider when returning to the title
+/// screen so the next session builds a clean world once.
+pub fn despawn_world_scene(
+    mut commands: Commands,
+    world_entities: Query<Entity, With<WorldEntity>>,
+    mut spawned_world: ResMut<SpawnedWorld>,
+    mut physics: ResMut<PlayerPhysics>,
+) {
+    for entity in &world_entities {
+        commands.entity(entity).despawn();
+    }
+    if let Err(error) = physics.0.clear_floor() {
+        warn!("Could not clear floor collider while leaving gameplay: {error}");
+    }
+    spawned_world.world = None;
+    spawned_world.location_revision = 0;
 }
 
 /// Spawns the scene for the current world with world-specific atmospheric settings.

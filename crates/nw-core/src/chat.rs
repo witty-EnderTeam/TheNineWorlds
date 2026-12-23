@@ -5,10 +5,10 @@ use std::collections::VecDeque;
 
 /// Max messages retained in the local chat log.
 const MAX_CHAT_MESSAGES: usize = 40;
-/// How long a sent message stays visible above the chat bar.
+/// How long a sent message stays visible in the chat panel.
 pub const CHAT_MESSAGE_VISIBLE_SECS: f32 = 8.0;
 
-/// A single chat log entry shown above the input bar.
+/// A single chat log entry shown in the chat panel.
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
     pub text: String,

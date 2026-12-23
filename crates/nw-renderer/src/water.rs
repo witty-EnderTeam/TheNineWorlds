@@ -92,5 +92,6 @@ pub fn spawn_water_plane(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x, size.y))),
         Transform::from_translation(position),
         WaterPlane,
+        nw_midgardr::WorldEntity,
     ));
 }
