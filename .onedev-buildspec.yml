@@ -2,7 +2,7 @@
 version: 53
 
 jobs:
-- name: Build Nightly
+- name: Build
   steps:
   - !CheckoutStep
     name: Checkout
@@ -20,6 +20,16 @@ jobs:
       commands: |
         set -euo pipefail
         export PATH="$HOME/.cargo/bin:$PATH"
+        
+        mkdir -p "$HOME/.local/mingw-tools"
+
+        ln -sf /usr/bin/x86_64-w64-mingw32-windres \
+          "$HOME/.local/mingw-tools/windres"
+
+        ln -sf /usr/bin/x86_64-w64-mingw32-ar \
+          "$HOME/.local/mingw-tools/ar"
+
+        export PATH="$HOME/.local/mingw-tools:$PATH"
 
         # Build Linux
         cargo build --locked --release \
