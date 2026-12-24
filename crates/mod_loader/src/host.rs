@@ -251,6 +251,7 @@ fn entity_ids<'a>(
         .chain(plural.into_iter().flat_map(|ids| ids.iter().map(|id| id.as_str())))
 }
 
+#[allow(clippy::type_complexity)]
 pub(crate) fn apply_host_commands(
     mut commands: Commands,
     host_commands: Res<HostCommandQueue>,
@@ -353,7 +354,7 @@ pub(crate) fn apply_host_commands(
             if let Some(mut visibility) = visibility {
                 for id in &ids {
                     if object_visibility.has_rule(id) {
-                        let current = visibility.clone();
+                        let current = *visibility;
                         object_visibility
                             .originals
                             .entry(id.clone())
@@ -364,7 +365,7 @@ pub(crate) fn apply_host_commands(
                     if let Some(original) =
                         ids.iter().find_map(|id| object_visibility.originals.get(id))
                     {
-                        *visibility = original.clone();
+                        *visibility = *original;
                     }
                     if disabled.is_some() {
                         commands.entity(entity).remove::<ModDisabled>();
@@ -376,15 +377,14 @@ pub(crate) fn apply_host_commands(
                     }
                 }
             }
-        } else if let Some(mut visibility) = visibility {
-            if let Some(original) = ids
+        } else if let Some(mut visibility) = visibility
+            && let Some(original) = ids
                 .iter()
                 .find_map(|id| object_visibility.originals.remove(id))
-            {
-                *visibility = original;
-                if disabled.is_some() {
-                    commands.entity(entity).remove::<ModDisabled>();
-                }
+        {
+            *visibility = original;
+            if disabled.is_some() {
+                commands.entity(entity).remove::<ModDisabled>();
             }
         }
     }
@@ -393,6 +393,7 @@ pub(crate) fn apply_host_commands(
 /// Applies queued transform changes to entities the game does not move each
 /// frame. When the last mod change for an ID is removed, the saved transform is
 /// restored.
+#[allow(clippy::type_complexity)]
 pub(crate) fn apply_entity_overrides(
     mut overrides: ResMut<ModEntityOverrides>,
     mut entities: Query<
@@ -428,11 +429,11 @@ pub(crate) fn apply_entity_overrides(
         if !applied {
             let mut restored = false;
             for id in &ids {
-                if let Some(original) = overrides.take_original_if_cleared(id) {
-                    if !restored {
-                        original.apply_to(&mut transform);
-                        restored = true;
-                    }
+                if let Some(original) = overrides.take_original_if_cleared(id)
+                    && !restored
+                {
+                    original.apply_to(&mut transform);
+                    restored = true;
                 }
             }
         }

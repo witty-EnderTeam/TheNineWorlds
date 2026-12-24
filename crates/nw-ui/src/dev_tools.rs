@@ -171,14 +171,14 @@ pub fn toggle_dev_mode(
     let chat_open = chat.is_some_and(|chat| chat.open);
     if keys.just_pressed(KeyCode::F5) && !chat_open {
         dev_mode.toggle();
-        if !dev_mode.enabled {
-            if let Some(state) = state.as_mut() {
-                state.inspector_open = false;
-                state.id_browser_open = false;
-                state.selected_entity = None;
-                state.inspection = None;
-                state.needs_refresh = true;
-            }
+        if !dev_mode.enabled
+            && let Some(state) = state.as_mut()
+        {
+            state.inspector_open = false;
+            state.id_browser_open = false;
+            state.selected_entity = None;
+            state.inspection = None;
+            state.needs_refresh = true;
         }
     }
 }
@@ -192,11 +192,14 @@ pub fn toggle_inspector_panel(
 ) {
     let chat_open = chat.is_some_and(|chat| chat.open);
     let ctrl_pressed = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
-    if dev_mode.enabled && !chat_open && ctrl_pressed && keys.just_pressed(KeyCode::KeyH) {
-        if let Some(state) = state.as_mut() {
-            state.inspector_open = !state.inspector_open;
-            state.needs_refresh = true;
-        }
+    if dev_mode.enabled
+        && !chat_open
+        && ctrl_pressed
+        && keys.just_pressed(KeyCode::KeyH)
+        && let Some(state) = state.as_mut()
+    {
+        state.inspector_open = !state.inspector_open;
+        state.needs_refresh = true;
     }
 }
 
@@ -235,8 +238,8 @@ pub fn build_scene_snapshot(world: &World, entities: &[Entity]) -> SceneSnapshot
             .get::<Children>()
             .map(|children| {
                 children
-                    .to_vec()
                     .into_iter()
+                    .copied()
                     .filter(|child| present.contains(child))
                     .collect()
             })

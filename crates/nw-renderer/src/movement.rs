@@ -188,12 +188,13 @@ pub fn control_camera(
     }
 
     // Disabling the flying setting immediately drops the player out of flight.
-    if !settings.flying && godmode_flight.flying {
-        if let Err(error) = set_fly_mode(&mut physics, &mut godmode_flight, false) {
-            error!("Could not exit fly mode: {error}");
-            exit.write(AppExit::error());
-            return;
-        }
+    if !settings.flying
+        && godmode_flight.flying
+        && let Err(error) = set_fly_mode(&mut physics, &mut godmode_flight, false)
+    {
+        error!("Could not exit fly mode: {error}");
+        exit.write(AppExit::error());
+        return;
     }
     let mut flying = settings.flying && godmode_flight.flying;
 
@@ -856,8 +857,10 @@ mod tests {
 
     #[test]
     fn flying_setting_keeps_stamina_full() {
-        let mut stats = PlayerStats::default();
-        stats.stamina = 1.0;
+        let mut stats = PlayerStats {
+            stamina: 1.0,
+            ..Default::default()
+        };
 
         let speed = movement_speed(&mut stats, true, true, false, 1.0, true);
 

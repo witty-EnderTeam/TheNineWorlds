@@ -423,6 +423,7 @@ mod theme {
 // Title Screen
 // ============================================================================
 
+#[allow(clippy::too_many_arguments)]
 fn title_screen_ui(
     mut contexts: EguiContexts,
     mut next_state: ResMut<NextState<GameState>>,

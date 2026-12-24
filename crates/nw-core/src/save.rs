@@ -406,8 +406,10 @@ mod tests {
 
     #[test]
     fn chat_enabled_roundtrips_through_json() {
-        let mut settings = GameSettings::default();
-        settings.chat_enabled = false;
+        let settings = GameSettings {
+            chat_enabled: false,
+            ..Default::default()
+        };
         let serialized = serde_json::to_string(&settings).expect("serialize settings");
         let restored: GameSettings =
             serde_json::from_str(&serialized).expect("deserialize settings");
