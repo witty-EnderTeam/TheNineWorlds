@@ -1,0 +1,40 @@
+Rivalstead Asset License 1.0 | Old Orchard Animated Village Well (itch.io)
+
+1. Who and what this covers
+Rivalstead (https://rivalstead.itch.io/) grants this license to the individual
+or organization that lawfully downloaded Old Orchard Animated Village Well from itch.io.
+This includes the BLEND, FBX, GLB, OBJ, MTL, textures, sound effects and animation.
+One download covers one individual or one organization.
+
+2. What you can make
+You may copy, modify, convert, rig and animate the asset for unlimited
+personal and commercial projects worldwide, including client work. This
+license is perpetual and nonexclusive. No additional royalties or credit to
+Rivalstead are required. You may publish, sell and promote finished games,
+apps, films, renders and other creative works that incorporate the asset.
+
+3. Shipping your project
+You may let clients, publishers and distributors distribute your finished
+works. In interactive products, embed the asset as part of the project and
+take reasonable steps to prevent reuse of its source files. Ordinary game
+packaging is sufficient. A client who needs the reusable model for independent
+use needs a separate license.
+
+4. Working with a team
+You may share source files privately with employees and contractors who need
+them for your projects. Require them to follow these terms, use the files only
+for that work and delete their copies when their work ends. Keep repositories
+and backups private.
+
+5. What stays out of asset libraries
+Do not sell, give away, publish or sublicense the asset or any part as a
+reusable resource, even after modification or conversion. This includes model
+packs, stock libraries, templates with editable files, public repositories and
+tools that export the model or textures. Do not transfer this license or claim
+exclusive ownership of the supplied asset.
+
+6. Scope and origin
+This license covers only rights Rivalstead can grant. No rights to the
+Rivalstead name, logo or game are included. Created in Blender using procedural modeling and AI-assisted development. No external models, samples or texture assets are included. No uniqueness or exclusive rights are promised.
+This license does not limit mandatory rights under applicable law or rights
+granted through itch.io under its Terms of Service.

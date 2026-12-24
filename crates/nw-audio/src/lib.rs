@@ -1,13 +1,25 @@
 use bevy::{audio::Volume, prelude::*};
-use nw_core::GameSettings;
+use nw_core::{GameSettings, GameState};
+
+include!(concat!(env!("OUT_DIR"), "/stable_ids.rs"));
 
 /// Audio plugin: soundtrack + SFX message handling.
 #[derive(Default)]
 pub struct NineWorldsAudioPlugin;
 
-/// Marker component for the looping background music entity.
-#[derive(Component)]
-pub struct BackgroundMusic;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct BackgroundMusic;
+    namespace = "audio",
+    path = "music::background",
+}
+
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct SfxOneShot;
+    namespace = "audio",
+    path = "sfx::one_shot",
+}
 
 /// Message to play a one-shot sound effect.
 #[derive(Message, Debug, Clone)]
@@ -18,70 +30,117 @@ pub struct PlaySfxMessage {
 
 impl Plugin for NineWorldsAudioPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<PlaySfxMessage>()
-            .add_systems(Startup, setup_soundtrack)
-            .add_systems(Update, (sync_music_volume, handle_sfx_messages));
+        app.add_plugins(StableObjectIdsPlugin)
+            .init_resource::<MenuMusicState>()
+            .add_message::<PlaySfxMessage>()
+            .add_systems(OnEnter(GameState::TitleScreen), start_menu_music)
+            .add_systems(OnExit(GameState::TitleScreen), stop_menu_music)
+            .add_systems(
+                Update,
+                advance_menu_music.run_if(in_state(GameState::TitleScreen)),
+            );
+        app.add_systems(Update, (sync_music_volume, handle_sfx_messages));
     }
 }
 
-/// Spawns the looping soundtrack if the asset exists.
-fn setup_soundtrack(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    settings: Option<Res<GameSettings>>,
-) {
-    if !soundtrack_exists() {
-        warn!("Soundtrack asset audio/music/song1.ogg not found; skipping playback");
-        return;
+/// Menu music tracks played in random order on the title screen.
+const MENU_TRACKS: &[&str] = &[
+    "music/menu/calm-lllapse.mp3",
+    "music/menu/dreams-spaze.mp3",
+    "music/menu/futurefantasy-creo.mp3",
+    "music/menu/marinesnow-creo.mp3",
+];
+
+/// Tracks the last played menu track index to avoid immediate repeats.
+#[derive(Resource, Default)]
+struct MenuMusicState {
+    last_track: Option<usize>,
+}
+
+fn menu_volume(settings: Option<&GameSettings>) -> f32 {
+    match settings {
+        Some(s) if s.mute_audio => 0.0,
+        Some(s) => (s.master_volume * s.music_volume).clamp(0.0, 1.0),
+        None => 0.55,
     }
+}
 
-    let initial_volume = if let Some(settings) = settings {
-        if settings.mute_audio {
-            0.0
-        } else {
-            settings.master_volume * settings.music_volume
+fn pick_track(last: &mut Option<usize>) -> usize {
+    use rand::Rng;
+    let mut rng = rand::thread_rng();
+    let count = MENU_TRACKS.len();
+    let mut idx = rng.gen_range(0..count);
+    if count > 1 {
+        while Some(idx) == *last {
+            idx = rng.gen_range(0..count);
         }
-    } else {
-        0.55
-    };
+    }
+    *last = Some(idx);
+    idx
+}
 
-    let track = asset_server.load::<AudioSource>("audio/music/song1.ogg");
+/// Spawns one random menu track and records it as last played.
+fn play_next_track(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    settings: Option<&GameSettings>,
+    state: &mut MenuMusicState,
+) {
+    let idx = pick_track(&mut state.last_track);
+    let track = asset_server.load::<AudioSource>(MENU_TRACKS[idx]);
     commands.spawn((
         AudioPlayer(track),
         PlaybackSettings {
-            mode: bevy::audio::PlaybackMode::Loop,
-            volume: Volume::Linear(initial_volume.clamp(0.0, 1.0)),
+            mode: bevy::audio::PlaybackMode::Once,
+            volume: Volume::Linear(menu_volume(settings)),
             ..default()
         },
         BackgroundMusic,
     ));
 }
 
-/// Checks common paths for the soundtrack asset file.
-fn soundtrack_exists() -> bool {
-    let mut candidates = Vec::new();
+/// Starts a random menu track when entering the title screen.
+fn start_menu_music(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Option<Res<GameSettings>>,
+    mut state: ResMut<MenuMusicState>,
+) {
+    play_next_track(&mut commands, &asset_server, settings.as_deref(), &mut state);
+}
 
-    let mut cwd = std::env::current_dir().ok();
-    for _ in 0..3 {
-        let Some(dir) = cwd else {
-            break;
-        };
-        candidates.push(dir.join("assets/audio/music/song1.ogg"));
-        cwd = dir.parent().map(std::path::Path::to_path_buf);
+/// Removes menu music when leaving the title screen.
+fn stop_menu_music(mut commands: Commands, query: Query<Entity, With<BackgroundMusic>>) {
+    for entity in &query {
+        commands.entity(entity).despawn();
     }
+}
 
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent();
-        for _ in 0..6 {
-            let Some(parent) = dir else {
-                break;
-            };
-            candidates.push(parent.join("assets/audio/music/song1.ogg"));
-            dir = parent.parent();
+/// Advances to the next random menu track when the current one finishes.
+fn advance_menu_music(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Option<Res<GameSettings>>,
+    mut state: ResMut<MenuMusicState>,
+    music_entities: Query<Entity, With<BackgroundMusic>>,
+    sinks: Query<&AudioSink, With<BackgroundMusic>>,
+) {
+    // Nothing playing yet: spawn the first track.
+    if music_entities.is_empty() {
+        play_next_track(&mut commands, &asset_server, settings.as_deref(), &mut state);
+        return;
+    }
+    // Wait until Bevy attaches an AudioSink.
+    if sinks.is_empty() {
+        return;
+    }
+    // All finished: despawn and start the next track.
+    if sinks.iter().all(|sink| sink.empty()) {
+        for entity in &music_entities {
+            commands.entity(entity).despawn();
         }
+        play_next_track(&mut commands, &asset_server, settings.as_deref(), &mut state);
     }
-
-    candidates.iter().any(|candidate| candidate.is_file())
 }
 
 /// Updates music volume when settings change.
@@ -122,6 +181,7 @@ fn handle_sfx_messages(
                 volume: Volume::Linear((base_vol * message.volume_scale).clamp(0.0, 1.0)),
                 ..default()
             },
+            SfxOneShot,
         ));
     }
 }

@@ -31,8 +31,12 @@ impl MaterialExtension for WaterShader {
 
 pub type WaterMaterial = ExtendedMaterial<StandardMaterial, WaterShader>;
 
-#[derive(Component)]
-pub struct WaterPlane;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct WaterPlane;
+    namespace = "tnw",
+    path = "midgard::entities",
+}
 
 #[derive(Component)]
 pub struct WaterMaterialApplied;
@@ -92,6 +96,6 @@ pub fn spawn_water_plane(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(size.x, size.y))),
         Transform::from_translation(position),
         WaterPlane,
-        nw_midgardr::WorldEntity,
+        nw_core::WorldEntity,
     ));
 }

@@ -8,3 +8,7 @@ license.workspace = true
 bevy.workspace = true
 nw-core = { path = "../nw-core" }
 tracing.workspace = true
+rand = "0.8"
+
+[build-dependencies]
+nw-stable-id-build = { path = "../nw-stable-id-build" }

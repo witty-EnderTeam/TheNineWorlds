@@ -4,6 +4,9 @@ use bevy::{
     render::render_resource::AsBindGroup,
     shader::ShaderRef,
 };
+use nw_core::{HouseRoot, HouseWoodMaterialApplied, WorldEntity};
+
+include!(concat!(env!("OUT_DIR"), "/stable_ids.rs"));
 
 type HouseWoodMaterial = ExtendedMaterial<StandardMaterial, HouseWoodShader>;
 
@@ -19,20 +22,44 @@ impl MaterialExtension for HouseWoodShader {
     }
 }
 
-#[derive(Component)]
-struct HouseRoot;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct SunLight;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "sun",
+}
 
-#[derive(Component)]
-struct HouseWoodMaterialApplied;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct HouseLight;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "house_light",
+}
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorldEntity;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct TreeTrunk;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "tree_trunk",
+}
+
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct TreeCanopy;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "tree_canopy",
+}
 
 pub struct MidgardrPlugin;
 
 impl Plugin for MidgardrPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(MaterialPlugin::<HouseWoodMaterial>::default())
+        app.add_plugins(StableObjectIdsPlugin)
+            .add_plugins(MaterialPlugin::<HouseWoodMaterial>::default())
             .add_systems(Update, apply_house_wood_material);
     }
 }
@@ -119,6 +146,7 @@ pub fn spawn_scene(
             ..default()
         },
         Transform::from_xyz(7.0, 40.0, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
+        SunLight,
         WorldEntity,
     ));
 
@@ -141,6 +169,7 @@ pub fn spawn_scene(
             ..default()
         },
         Transform::from_xyz(10.0, 5.0, 8.0),
+        HouseLight,
         WorldEntity,
     ));
 }
@@ -170,6 +199,7 @@ pub fn spawn_trees(
             Mesh3d(meshes.add(Cylinder::new(0.26, trunk_height))),
             MeshMaterial3d(pine_bark_material.clone()),
             Transform::from_xyz(x, ground_y + trunk_height * 0.5, z),
+            TreeTrunk,
             WorldEntity,
         ));
 
@@ -178,6 +208,7 @@ pub fn spawn_trees(
                 Mesh3d(meshes.add(Cone::new(radius, height))),
                 MeshMaterial3d(pine_needle_material.clone()),
                 Transform::from_xyz(x, ground_y + trunk_height * 0.65 + height_offset, z),
+                TreeCanopy,
                 WorldEntity,
             ));
         }

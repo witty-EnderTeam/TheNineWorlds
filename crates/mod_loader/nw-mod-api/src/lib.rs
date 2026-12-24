@@ -1,39 +1,85 @@
+//! Stable ABI between the game and native mod libraries.
+//!
+//! Mods are Rust `cdylib` libraries that speak through the Stabby ABI. The
+//! game checks `API_VERSION` from the mod manifest before it loads the library,
+//! so a mod never runs against a host with a different trait layout.
+
 use serde::{Deserialize, Serialize};
 use stabby::dynptr;
 
-/// The mod's side: what every mod must implement
+/// ABI version of this crate. Increase it when a trait or type layout changes.
+pub const API_VERSION: u32 = 3;
+
+/// Symbol every mod library must export.
+pub const ENTRY_POINT: &str = "stabby_mod_entry";
+
+/// The mod's side: what every mod must implement.
 #[stabby::stabby]
 pub trait IMod: Send + Sync {
+    /// Called once when the mod is enabled.
     extern "C" fn init(&mut self, ctx: GameContext);
+    /// Called every frame with the delta time in seconds.
     extern "C" fn on_tick(&mut self, dt: f32);
+    /// Display name of the mod.
     extern "C" fn name(&self) -> stabby::string::String;
 }
 
-/// The game's side: what the game hands to mods
-/// Methods take &self (not &mut self) because GameContext is an Arc
-/// Implementations should use interior mutability (RefCell/Mutex) for mutable state
+/// The game's side: what the game hands to mods.
+///
+/// Methods take `&self` because `GameContext` is an `Arc`. Host methods only
+/// queue accepted changes; the game applies them on its main schedule. Invalid
+/// input returns `false` and writes a warning to the game log. Every change is
+/// owned by the calling mod and is undone when the mod is disabled.
 #[stabby::stabby]
 pub trait IGameHost: Send + Sync {
+    /// Returns the host ABI version (`API_VERSION`).
+    extern "C" fn api_version(&self) -> u32;
+    /// Writes a message to the game log, tagged with the mod name.
     extern "C" fn log(&self, msg: stabby::string::String);
-    extern "C" fn spawn_entity(&self, name: stabby::string::String) -> bool;
-    extern "C" fn set_object_enabled(
+    /// Spawns a mod-owned entity. `object_id` must be `mod_namespace:snake_case`.
+    /// The `tnw` and `ui` namespaces are reserved. The entity is despawned when
+    /// the mod is disabled.
+    extern "C" fn spawn_entity(&self, object_id: stabby::string::String) -> bool;
+    /// Shows or hides the entity with this stable ID.
+    extern "C" fn set_entity_visible(
         &self,
         object_id: stabby::string::String,
-        enabled: bool,
+        visible: bool,
     ) -> bool;
-    extern "C" fn register_tick_handler(&self);
+    /// Sets the translation (position) of the entity with this stable ID.
+    extern "C" fn set_entity_position(
+        &self,
+        object_id: stabby::string::String,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> bool;
+    /// Sets the entity rotation in degrees, in YXZ order (yaw, pitch, roll).
+    extern "C" fn set_entity_rotation_deg(
+        &self,
+        object_id: stabby::string::String,
+        yaw_deg: f32,
+        pitch_deg: f32,
+        roll_deg: f32,
+    ) -> bool;
+    /// Sets the scale of the entity with this stable ID.
+    extern "C" fn set_entity_scale(
+        &self,
+        object_id: stabby::string::String,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> bool;
 }
 
-/// Concrete handle passed to mods — a fat trait object, FFI-safe
+/// Concrete handle passed to mods: a fat trait object, FFI-safe.
 pub type GameContext = dynptr!(stabby::sync::Arc<dyn IGameHost + Send + Sync>);
 pub type ModRef = dynptr!(stabby::boxed::Box<dyn IMod + Send + Sync>);
 
-/// The entry point signature every mod exports
+/// The entry point signature every mod exports as `ENTRY_POINT`.
 pub type ModEntry = extern "C" fn() -> ModRef;
 
-pub const API_VERSION: u32 = 2;
-
-/// Mod manifest structure (stored in mod.toml alongside the DLL)
+/// Mod manifest structure (stored in mod.toml alongside the DLL).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModManifest {
     pub name: String,
@@ -69,7 +115,7 @@ impl Default for ModManifest {
     }
 }
 
-/// Mod error types
+/// Mod error types.
 #[derive(Debug, thiserror::Error)]
 pub enum ModError {
     #[error("Mod version mismatch: expected API version {expected}, got {found} at {path}")]

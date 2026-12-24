@@ -6,7 +6,7 @@ struct RemoveWorldPillar;
 
 impl IMod for RemoveWorldPillar {
     extern "C" fn init(&mut self, context: GameContext) {
-        let accepted = context.set_object_enabled(SString::from("nine_worlds:world_pillar"), false);
+        let accepted = context.set_entity_visible(SString::from("tnw::midgard::world::world_pillar"), false);
         if !accepted {
             context.log(SString::from(
                 "Could not queue world pillar removal; the mod host is unavailable.",

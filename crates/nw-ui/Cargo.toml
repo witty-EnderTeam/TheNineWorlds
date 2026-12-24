@@ -14,3 +14,6 @@ nw-core = { path = "../nw-core" }
 nw-renderer = { path = "../nw-renderer" }
 mod_loader = { path = "../mod_loader" }
 rfd = "0.15"
+
+[build-dependencies]
+nw-stable-id-build = { path = "../nw-stable-id-build" }

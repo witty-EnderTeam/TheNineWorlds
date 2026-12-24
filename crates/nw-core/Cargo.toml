@@ -7,10 +7,13 @@ license.workspace = true
 [dependencies]
 bevy.workspace = true
 nw-physics = { path = "../nw-physics" }
-nw-midgardr = { path = "../nw-worlds/midgardr" }
+
 rand = "0.8"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq = "2"
+
+[build-dependencies]
+nw-stable-id-build = { path = "../nw-stable-id-build" }

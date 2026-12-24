@@ -13,8 +13,9 @@ use bevy::{
     prelude::*,
 };
 use nw_core::{
-    ActiveInteraction, ChatState, GameSettings, GameState, Interactable, InteractableKind,
-    ModDisabled, PlayerCamera, PlayerStats, RuneDialogue, RuneKnowledge, WorldState,
+    ActiveInteraction, ChatState, DevMode, GameSettings, GameState, Interactable, InteractableKind,
+    ModDisabled, ModEntityOverrides, PlayerCamera, PlayerStats, RuneDialogue, RuneKnowledge,
+    StableObjectId, StableObjectIds, WorldState,
 };
 use nw_physics::PLAYER_GROUND_HEIGHT;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -28,7 +29,7 @@ const MAX_PHYSICS_SUBSTEPS_PER_FRAME: u32 = 4;
 
 #[allow(clippy::too_many_arguments)]
 pub fn control_camera(
-    (time, keys, mouse_buttons, mouse_motion, mouse_scroll, settings, chat): (
+    (time, keys, mouse_buttons, mouse_motion, mouse_scroll, settings, chat, dev_mode): (
         Res<Time>,
         Res<ButtonInput<KeyCode>>,
         Res<ButtonInput<MouseButton>>,
@@ -36,6 +37,7 @@ pub fn control_camera(
         Res<AccumulatedMouseScroll>,
         Res<GameSettings>,
         Res<ChatState>,
+        Option<Res<DevMode>>,
     ),
     (
         mut stats,
@@ -81,7 +83,8 @@ pub fn control_camera(
 
     let sensitivity = 0.0025 * settings.mouse_sensitivity.clamp(0.1, 5.0);
     let delta_secs = time.delta_secs().min(0.05);
-    let movement_blocked = chat.blocks_movement();
+    let movement_blocked = chat.blocks_movement()
+        || dev_mode.as_deref().is_some_and(|dev_mode| dev_mode.enabled);
 
     if !movement_blocked && keys.just_pressed(KeyCode::F4) {
         look.mode = look.mode.next();
@@ -498,7 +501,14 @@ pub fn animate_avatar(
     look: Res<CameraLook>,
     physics_clock: Res<PhysicsClock>,
     world_state: Res<WorldState>,
-    mut model: Query<(&mut Transform, &mut Visibility), With<PlayerModelRoot>>,
+    overrides: Option<Res<ModEntityOverrides>>,
+    mut model: Query<(
+        &mut Transform,
+        &mut Visibility,
+        Option<&StableObjectId>,
+        Option<&StableObjectIds>,
+        Option<&ModDisabled>,
+    ), With<PlayerModelRoot>>,
 ) {
     let capsule_position = physics_clock
         .render_position
@@ -510,14 +520,35 @@ pub fn animate_avatar(
         PlayerCameraMode::FacingPlayer => PI - look.yaw,
     };
     let facing = Quat::from_rotation_y(yaw);
-    for (mut transform, mut visibility) in &mut model {
+    let overrides = overrides.as_deref();
+    for (mut transform, mut visibility, object_id, object_ids, disabled) in &mut model {
         transform.translation = player_position;
         transform.rotation = facing;
-        *visibility = if look.mode == PlayerCameraMode::FirstPerson {
-            Visibility::Hidden
-        } else {
-            Visibility::Visible
-        };
+        transform.scale = Vec3::ONE;
+        // A visible rule from a mod keeps its own control of visibility.
+        if disabled.is_none() {
+            *visibility = if look.mode == PlayerCameraMode::FirstPerson {
+                Visibility::Hidden
+            } else {
+                Visibility::Visible
+            };
+        }
+        if let Some(overrides) = overrides {
+            let singular = object_id.map(|id| id.as_str());
+            let plural = object_ids.into_iter().flat_map(|ids| ids.iter().map(|id| id.as_str()));
+            for id in singular.into_iter().chain(plural) {
+                if let Some(translation) = overrides.effective_translation(id) {
+                    transform.translation = Vec3::from_array(translation);
+                }
+                if let Some(rotation) = overrides.effective_rotation(id) {
+                    transform.rotation =
+                        Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3]);
+                }
+                if let Some(scale) = overrides.effective_scale(id) {
+                    transform.scale = Vec3::from_array(scale);
+                }
+            }
+        }
     }
 }
 
@@ -693,9 +724,15 @@ pub fn handle_respawn(
 
 #[cfg(test)]
 mod tests {
-    use super::{movement_speed, player_model_translation, segment_aabb_intersection};
-    use bevy::prelude::Vec3;
-    use nw_core::PlayerStats;
+    use super::{
+        animate_avatar, movement_speed, player_model_translation, segment_aabb_intersection,
+    };
+    use crate::physics_state::{CameraLook, PhysicsClock};
+    use crate::scene::PlayerModelRoot;
+    use bevy::prelude::*;
+    use nw_core::{
+        ModDisabled, ModEntityOverrides, PlayerStats, StableObject, StableObjectId, WorldState,
+    };
     use nw_physics::PLAYER_GROUND_HEIGHT;
 
     #[test]
@@ -751,6 +788,70 @@ mod tests {
 
         assert_eq!(speed, 8.2);
         assert!(stats.is_sprinting);
+    }
+
+    fn avatar_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<CameraLook>()
+            .init_resource::<PhysicsClock>()
+            .init_resource::<WorldState>()
+            .init_resource::<ModEntityOverrides>()
+            .add_systems(Update, animate_avatar);
+        app
+    }
+
+    #[test]
+    fn player_transform_overrides_apply_over_the_pose_and_undo() {
+        let mut app = avatar_app();
+        let player = app
+            .world_mut()
+            .spawn((
+                PlayerModelRoot,
+                StableObjectId::new(PlayerModelRoot::ID),
+                Transform::default(),
+                Visibility::Visible,
+            ))
+            .id();
+        {
+            let mut overrides = app.world_mut().resource_mut::<ModEntityOverrides>();
+            assert!(overrides.set_scale("test-mod", PlayerModelRoot::ID, [2.0, 2.0, 2.0]));
+            assert!(overrides.set_rotation_deg("test-mod", PlayerModelRoot::ID, 90.0, 0.0, 0.0));
+        }
+        app.update();
+        let transform = app.world().get::<Transform>(player).unwrap();
+        assert_eq!(transform.scale, Vec3::splat(2.0));
+        assert!(
+            (transform.rotation.to_euler(EulerRot::YXZ).0 - std::f32::consts::FRAC_PI_2).abs()
+                < 1e-6
+        );
+
+        app.world_mut()
+            .resource_mut::<ModEntityOverrides>()
+            .remove_owner("test-mod");
+        app.update();
+        let transform = app.world().get::<Transform>(player).unwrap();
+        assert_eq!(transform.scale, Vec3::ONE);
+    }
+
+    #[test]
+    fn disabled_player_keeps_mod_visibility() {
+        let mut app = avatar_app();
+        let player = app
+            .world_mut()
+            .spawn((
+                PlayerModelRoot,
+                StableObjectId::new(PlayerModelRoot::ID),
+                Transform::default(),
+                Visibility::Hidden,
+                ModDisabled,
+            ))
+            .id();
+
+        app.update();
+        assert_eq!(
+            *app.world().get::<Visibility>(player).unwrap(),
+            Visibility::Hidden
+        );
     }
 
     #[test]

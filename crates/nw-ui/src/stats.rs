@@ -1,4 +1,4 @@
-//! Performance statistics tracking and the toggleable F5 statistics HUD.
+//! Performance statistics tracking and the optional statistics HUD.
 
 use std::collections::VecDeque;
 
@@ -10,7 +10,7 @@ use bevy_egui::{
         Stroke, Vec2,
     },
 };
-use nw_core::{ChatState, GameSettings};
+use nw_core::GameSettings;
 
 const WINDOW_SECS: f32 = 10.0;
 const MAX_SAMPLES: usize = 5_000;
@@ -116,19 +116,7 @@ pub fn record_frame_stats(time: Res<Time>, mut stats: ResMut<PerformanceStats>) 
     stats.record(time.elapsed_secs(), time.delta_secs());
 }
 
-/// F5 toggles the performance HUD unless chat input is open.
-pub fn toggle_stats_hud(
-    keys: Res<ButtonInput<KeyCode>>,
-    chat: Res<ChatState>,
-    mut settings: ResMut<GameSettings>,
-) {
-    if keys.just_pressed(KeyCode::F5) && !chat.open {
-        settings.show_stats_hud = !settings.show_stats_hud;
-        settings.save();
-    }
-}
-
-/// Draws the F5 performance overlay: FPS, 1% / 0.1% lows, average frame time, and a graph.
+/// Draws the optional performance overlay: FPS, 1% / 0.1% lows, average frame time, and a graph.
 pub fn stats_hud_ui(
     mut contexts: EguiContexts,
     settings: Res<GameSettings>,

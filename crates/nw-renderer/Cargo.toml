@@ -13,3 +13,6 @@ nw-physics = { path = "../nw-physics" }
 avian3d = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
+
+[build-dependencies]
+nw-stable-id-build = { path = "../nw-stable-id-build" }

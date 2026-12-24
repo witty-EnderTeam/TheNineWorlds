@@ -275,10 +275,10 @@ impl FirstPersonPhysics {
 
         let step_up = WALK_STAIRS_STEP_UP;
         // Refuse to lift if something is overhead.
-        if let Some((distance, _)) = self.cast_shape_dir(position, Vec3::Y, step_up, true)? {
-            if distance < step_up - 1e-4 {
-                return Ok(None);
-            }
+        if let Some((distance, _)) = self.cast_shape_dir(position, Vec3::Y, step_up, true)?
+            && distance < step_up - 1e-4
+        {
+            return Ok(None);
         }
 
         let lifted = position + Vec3::Y * step_up;
@@ -495,14 +495,12 @@ impl FirstPersonPhysics {
         };
 
         let mut final_position = output.position;
-        if grounded {
-            if let Some(wall_normal) = steep_normal {
-                if let Some(landing) =
-                    self.try_step_up(position, horizontal_velocity, delta_time, wall_normal)?
-                {
-                    final_position = landing;
-                }
-            }
+        if grounded
+            && let Some(wall_normal) = steep_normal
+            && let Some(landing) =
+                self.try_step_up(position, horizontal_velocity, delta_time, wall_normal)?
+        {
+            final_position = landing;
         }
 
         self.set_character_translation(final_position)?;

@@ -23,7 +23,14 @@ use nw_renderer::{CameraLook, despawn_world_scene};
 #[allow(clippy::single_component_path_imports)]
 use webbrowser;
 
-/// Plugin providing all UI menus: title, settings, pause, rune panel, etc.
+// Plugin providing all UI menus: title, settings, pause, rune panel, etc.
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct UiCamera;
+    namespace = "ui",
+    path = "camera::primary",
+}
+
 pub struct MenuPlugin;
 
 // ============================================================================
@@ -153,7 +160,8 @@ impl Plugin for MenuPlugin {
         // We manage the primary egui context ourselves on a persistent UI camera. Letting
         // bevy_egui auto-attach it to the first camera breaks every menu/HUD as soon as that
         // camera is despawned (for example when leaving the title screen).
-        app.init_resource::<EguiGlobalSettings>();
+        app.add_plugins(crate::StableObjectIdsPlugin)
+            .init_resource::<EguiGlobalSettings>();
         app.world_mut()
             .resource_mut::<EguiGlobalSettings>()
             .auto_create_primary_context = false;
@@ -174,6 +182,7 @@ impl Plugin for MenuPlugin {
             .init_resource::<ActiveInteraction>()
             .init_resource::<ChatState>()
             .init_resource::<crate::stats::PerformanceStats>()
+            .add_plugins(crate::dev_tools::DevToolsPlugin)
             .add_systems(Startup, (load_logo, setup_ui_camera))
             .add_systems(
                 Update,
@@ -183,7 +192,6 @@ impl Plugin for MenuPlugin {
                     sync_chat_cursor,
                     apply_window_settings,
                     crate::stats::record_frame_stats,
-                    crate::stats::toggle_stats_hud,
                 )
                     .chain(),
             )
@@ -252,6 +260,7 @@ impl Plugin for MenuPlugin {
 /// valid context regardless of which 3D/menu cameras currently exist.
 fn setup_ui_camera(mut commands: Commands) {
     commands.spawn((
+        UiCamera,
         PrimaryEguiContext,
         Camera2d,
         Camera {
@@ -664,7 +673,7 @@ fn title_screen_ui(
                                     control_row(ui, "Crouch", "Shift");
                                     control_row(ui, "Jump / Fly", "Space");
                                     control_row(ui, "Camera Mode", "F4");
-                                    control_row(ui, "Performance HUD", "F5");
+                                    control_row(ui, "Developer Mode", "F5");
                                     if settings.chat_enabled {
                                         control_row(ui, "Chat", "T");
                                     }
@@ -1028,7 +1037,7 @@ fn pause_menu_ui(
                             control_row(ui, "Crouch", "Shift");
                             control_row(ui, "Jump / Fly", "Space");
                             control_row(ui, "Camera Mode", "F4");
-                            control_row(ui, "Performance HUD", "F5");
+                            control_row(ui, "Developer Mode", "F5");
                             if settings.chat_enabled {
                                 control_row(ui, "Chat", "T");
                             }
@@ -1307,7 +1316,7 @@ fn settings_menu_ui(
                                     control_row(ui, "Crouch", "Shift");
                                     control_row(ui, "Jump / Fly", "Space");
                                     control_row(ui, "Camera Mode", "F4");
-                                    control_row(ui, "Performance HUD", "F5");
+                                    control_row(ui, "Developer Mode", "F5");
                                     control_row(ui, "Interact", "E");
                                     if settings.chat_enabled {
                                         control_row(ui, "Chat", "T");
@@ -1340,7 +1349,7 @@ fn settings_menu_ui(
                                     );
                                     setting_toggle(
                                         ui,
-                                        "Show Performance Stats (F5)",
+                                        "Show Performance Stats",
                                         "Overlay FPS, 1% / 0.1% lows, average frame time, and a frame-time graph.",
                                         &mut settings.show_stats_hud,
                                     );
@@ -1649,6 +1658,7 @@ fn chat_hotkeys(
 fn sync_chat_cursor(
     current_state: Res<State<GameState>>,
     settings: Res<GameSettings>,
+    dev_mode: Option<Res<nw_core::DevMode>>,
     mut chat: ResMut<ChatState>,
     mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
@@ -1666,7 +1676,7 @@ fn sync_chat_cursor(
         chat.close_chat();
     }
 
-    let cursor_free = chat.open;
+    let cursor_free = chat.open || dev_mode.is_some_and(|dev_mode| dev_mode.enabled);
     for mut cursor in &mut cursor_options {
         let visible = cursor_free;
         let grab_mode = if cursor_free {
@@ -1870,7 +1880,6 @@ fn chat_ui(
                                         120, 176, 255, text_alpha,
                                     )),
                             );
-                            let draft_before = chat.draft.clone();
                             let edit = egui::TextEdit::singleline(&mut chat.draft)
                                 .id(input_id)
                                 .desired_width((panel_width - 48.0).max(120.0))
@@ -1884,24 +1893,11 @@ fn chat_ui(
                                 ))
                                 .frame(egui::Frame::NONE);
                             let response = ui.add(edit);
-                            if draft_before != chat.draft || chat.suppress_open_key || chat.request_focus
-                            {
-                                info!(
-                                    "CHATDBG ui before={:?} after={:?} suppress={} frames={} req={} focused={}",
-                                    draft_before,
-                                    chat.draft,
-                                    chat.suppress_open_key,
-                                    0,
-                                    chat.request_focus,
-                                    response.has_focus()
-                                );
-                            }
                             if chat.request_focus {
                                 response.request_focus();
                                 chat.request_focus = false;
                             }
                             if chat.suppress_open_key {
-                                info!("CHATDBG clearing");
                                 chat.clear_opening_input();
                             }
                             if response.lost_focus()

@@ -14,9 +14,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::f32::consts::{FRAC_PI_2, PI};
 
-/// Marker component kept for queries excluding the active camera entity.
-#[derive(Component)]
-pub struct PlayerCamera;
+crate::stable_object! {
+    /// Marker component kept for queries excluding the active camera entity.
+    #[derive(Component)]
+    pub struct PlayerCamera;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "player_camera",
+}
 
 /// Avatar part type enum (unused, kept for reference).
 #[derive(Component, Debug, Clone, Copy)]

@@ -6,3 +6,7 @@ license.workspace = true
 
 [dependencies]
 bevy.workspace = true
+nw-core = { path = "../../nw-core" }
+
+[build-dependencies]
+nw-stable-id-build = { path = "../../nw-stable-id-build" }

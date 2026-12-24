@@ -1,9 +1,32 @@
 #![allow(clippy::collapsible_if)]
 
-use crate::player::{AvatarBone, AvatarPart, FireLight};
+use crate::player::FireLight;
 use bevy::prelude::*;
-use nw_midgardr::WorldEntity;
 use serde::{Deserialize, Serialize};
+
+/// Tag component for entities that belong to the active world scene.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldEntity;
+
+crate::stable_object! {
+    #[derive(Component)]
+    pub struct HouseRoot;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "house",
+}
+
+/// Marks mesh descendants of the house GLB once their wood material is applied.
+#[derive(Component)]
+pub struct HouseWoodMaterialApplied;
+
+crate::stable_object! {
+    #[derive(Component)]
+    pub struct WorldPillar;
+    namespace = "tnw",
+    path = "midgard::world",
+    name = "world_pillar",
+}
 
 /// Flickers the fire light component on entities tagged with FireLight.
 pub fn flicker_fire_light(mut query: Query<(&mut FireLight, &Transform)>) {
@@ -262,124 +285,6 @@ impl ActiveInteraction {
         self.active_dialogue = None;
         self.dialogue_step = 0;
     }
-}
-
-/// Spawns the world scene (lighting, fog, terrain, structures) for Midgard.
-pub fn spawn_world_scene(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    _world_state: Res<WorldState>,
-    asset_server: Res<AssetServer>,
-) {
-    commands.insert_resource(bevy::light::GlobalAmbientLight {
-        color: Color::srgb(0.32, 0.42, 0.55),
-        brightness: 260.0,
-        ..default()
-    });
-    commands.insert_resource(ClearColor(Color::srgb(0.12, 0.16, 0.24)));
-
-    nw_midgardr::spawn_scene(&mut commands, &mut meshes, &mut materials, &asset_server);
-    nw_midgardr::spawn_trees(&mut commands, &mut meshes, &mut materials, |_, _| Some(0.0));
-    spawn_midgard_player_scene(&mut commands, &mut meshes, &mut materials);
-}
-
-/// Spawns the Midgard-specific avatar parts (camera is handled elsewhere).
-fn spawn_midgard_player_scene(
-    commands: &mut Commands,
-    meshes: &mut ResMut<Assets<Mesh>>,
-    materials: &mut ResMut<Assets<StandardMaterial>>,
-) {
-    let tunic_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.28, 0.38),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-    let skin_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.85, 0.70, 0.56),
-        perceptual_roughness: 0.6,
-        ..default()
-    });
-    let cowl_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.16, 0.20, 0.25),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let trousers_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.16, 0.20),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    let amulet_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.82, 0.66, 0.28),
-        metallic: 0.8,
-        perceptual_roughness: 0.3,
-        ..default()
-    });
-
-    macro_rules! spawn_part {
-        ($mesh:expr, $mat:expr, $offset:expr, $bone:expr) => {
-            commands.spawn((
-                Mesh3d(meshes.add($mesh)),
-                MeshMaterial3d($mat),
-                Transform::default(),
-                AvatarPart {
-                    offset: $offset,
-                    bone: $bone,
-                },
-                WorldEntity,
-            ));
-        };
-    }
-
-    spawn_part!(
-        Cylinder::new(0.32, 0.75),
-        tunic_mat.clone(),
-        Vec3::new(0.0, 0.05, 0.0),
-        AvatarBone::Torso
-    );
-    spawn_part!(
-        Sphere::new(0.22),
-        skin_mat,
-        Vec3::new(0.0, 0.70, 0.0),
-        AvatarBone::Head
-    );
-    spawn_part!(
-        Sphere::new(0.25),
-        cowl_mat,
-        Vec3::new(0.0, 0.74, -0.04),
-        AvatarBone::Cowl
-    );
-    spawn_part!(
-        Cylinder::new(0.12, 0.05),
-        amulet_mat,
-        Vec3::new(0.0, 0.35, 0.32),
-        AvatarBone::Torso
-    );
-    spawn_part!(
-        Cylinder::new(0.10, 0.65),
-        tunic_mat.clone(),
-        Vec3::new(-0.42, 0.08, 0.0),
-        AvatarBone::LeftArm
-    );
-    spawn_part!(
-        Cylinder::new(0.10, 0.65),
-        tunic_mat,
-        Vec3::new(0.42, 0.08, 0.0),
-        AvatarBone::RightArm
-    );
-    spawn_part!(
-        Cylinder::new(0.13, 0.68),
-        trousers_mat.clone(),
-        Vec3::new(-0.16, -0.58, 0.0),
-        AvatarBone::LeftLeg
-    );
-    spawn_part!(
-        Cylinder::new(0.13, 0.68),
-        trousers_mat,
-        Vec3::new(0.16, -0.58, 0.0),
-        AvatarBone::RightLeg
-    );
 }
 
 #[cfg(test)]

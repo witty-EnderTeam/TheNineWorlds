@@ -13,11 +13,21 @@ pub struct ModSettingsUI {
     pub selected_mod: Option<String>,
 }
 
-#[derive(Component)]
-pub struct ModMenuOverlay;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct ModMenuOverlay;
+    namespace = "tnw",
+    path = "ui::layers",
+    name = "mod_menu",
+}
 
-#[derive(Component)]
-pub struct ModSettingsOverlay;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct ModSettingsOverlay;
+    namespace = "tnw",
+    path = "ui::layers",
+    name = "mod_settings",
+}
 
 #[derive(Component)]
 pub struct ModToggleButton {

@@ -3,6 +3,8 @@ pub mod physics_state;
 pub mod scene;
 pub mod water;
 
+include!(concat!(env!("OUT_DIR"), "/stable_ids.rs"));
+
 pub use movement::{animate_avatar, control_camera, detect_interactions, flicker_fire_light};
 pub use physics_state::{
     AvatarAnimation, CameraLook, FireLight, GodmodeFlight, MovementModifiers, PhysicsSettings,
@@ -27,6 +29,8 @@ pub struct NineWorldsPlugin;
 impl Plugin for NineWorldsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MidgardrPlugin)
+            .add_plugins(nw_core::StableObjectIdsPlugin)
+            .add_plugins(StableObjectIdsPlugin)
             .init_asset::<water::WaterMaterial>()
             .insert_resource(
                 PlayerPhysics::new()

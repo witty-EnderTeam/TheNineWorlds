@@ -11,8 +11,10 @@ use bevy::{
     world_serialization::WorldInstanceReady,
 };
 use bevy_gltf::{Gltf, GltfLoaderSettings, GltfMesh, GltfNode};
-use nw_core::{GameSettings, GameState, NineWorld, PlayerCamera, WorldState};
-use nw_midgardr::WorldEntity;
+use nw_core::{
+    GameDrivenTransform, GameSettings, GameState, NineWorld, PlayerCamera, WorldState,
+};
+use nw_core::WorldEntity;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -31,8 +33,21 @@ pub struct PlayerAnimationRig {
     run: AnimationNodeIndex,
 }
 
-#[derive(Component)]
-pub struct PlayerModelRoot;
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct PlayerModelRoot;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "player",
+}
+
+nw_core::stable_object! {
+    #[derive(Component)]
+    pub struct FloorModel;
+    namespace = "tnw",
+    path = "midgard::entities",
+    name = "floor",
+}
 
 #[derive(Component)]
 pub struct PlayerModelPart;
@@ -259,6 +274,7 @@ fn spawn_floor(commands: &mut Commands, asset_server: &Res<AssetServer>, _palett
                 gltf: floor_gltf,
                 applied_exact_shape: false,
             },
+            FloorModel,
             WorldEntity,
             Visibility::Visible,
         ))
@@ -540,6 +556,7 @@ fn spawn_player_scene(
                 asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_MODEL_PATH)),
             ),
             Transform::from_translation(crate::movement::player_model_translation(player_position)),
+            GameDrivenTransform,
             PlayerModelRoot,
             PlayerAnimationSetup {
                 graph: animation_rig.graph.clone(),

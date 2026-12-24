@@ -3,7 +3,11 @@ pub mod manifest;
 pub mod runtime;
 pub mod ui;
 
-use crate::host::{HostCommandQueue, ModObjectVisibility, apply_host_commands};
+include!(concat!(env!("OUT_DIR"), "/stable_ids.rs"));
+
+use crate::host::{
+    HostCommandQueue, ModObjectVisibility, apply_entity_overrides, apply_host_commands,
+};
 use crate::runtime::{
     ModAction, PendingModActions, default_mods_dir, flush_pending_mod_actions,
     process_pending_mod_actions,
@@ -11,6 +15,7 @@ use crate::runtime::{
 use crate::ui::ModUiPlugin;
 use bevy::app::App;
 use bevy::prelude::*;
+use nw_core::ModEntityOverrides;
 use std::path::PathBuf;
 
 pub use crate::host::{GameHost, ModSpawnedEntity, create_game_context};
@@ -61,10 +66,20 @@ impl Plugin for ModLoaderPlugin {
             .insert_resource(manager)
             .insert_resource(host_commands)
             .init_resource::<ModObjectVisibility>()
+            .init_resource::<ModEntityOverrides>()
             .insert_resource(pending)
             .insert_resource(GameAppPtr(std::ptr::null_mut()))
+            .add_plugins(StableObjectIdsPlugin)
             .add_plugins(ModUiPlugin)
-            .add_systems(Update, (process_pending_mod_actions, apply_host_commands));
+            .add_systems(
+                Update,
+                (
+                    process_pending_mod_actions,
+                    apply_host_commands,
+                    apply_entity_overrides,
+                )
+                    .chain(),
+            );
     }
 
     fn finish(&self, app: &mut App) {

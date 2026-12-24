@@ -3,7 +3,7 @@ use crate::manifest::{ModInfo, read_mod_info};
 use anyhow::{Result as AnyResult, anyhow, bail};
 use bevy::prelude::*;
 use libloading::Library;
-use nw_mod_api::{API_VERSION, IModDynMut, ModEntry, ModError, ModManifest, ModRef};
+use nw_mod_api::{API_VERSION, ENTRY_POINT, IModDynMut, ModEntry, ModError, ModManifest, ModRef};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,10 +87,11 @@ impl ModManager {
                 API_VERSION
             );
         }
-        if manifest.entry_point != "stabby_mod_entry" {
+        if manifest.entry_point != ENTRY_POINT {
             bail!(
-                "Mod '{}' must export the 'stabby_mod_entry' entry point",
-                manifest.name
+                "Mod '{}' must export the '{}' entry point",
+                manifest.name,
+                ENTRY_POINT
             );
         }
 
@@ -292,7 +293,7 @@ impl ModManager {
                 path: mod_info.path.clone(),
             }));
         }
-        if manifest.entry_point != "stabby_mod_entry" {
+        if manifest.entry_point != ENTRY_POINT {
             bail!(
                 "Mod '{}' declares unsupported entry point '{}'",
                 manifest.name,
@@ -303,7 +304,7 @@ impl ModManager {
         let library_for_entry = unsafe { Library::new(&mod_info.path) }
             .map_err(|error| anyhow!("Failed to load DLL: {}: {error}", mod_info.path.display()))?;
         let entry: libloading::Symbol<ModEntry> =
-            unsafe { library_for_entry.get(b"stabby_mod_entry") }.map_err(|error| {
+            unsafe { library_for_entry.get(ENTRY_POINT.as_bytes()) }.map_err(|error| {
                 anyhow!(
                     "Missing entry point in mod {}: {error}",
                     mod_info.path.display()
