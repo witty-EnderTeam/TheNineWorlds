@@ -16,9 +16,8 @@ use mod_loader::ModManager;
 use tracing::info;
 
 use nw_core::{
-    ActiveInteraction, CHAT_MESSAGE_VISIBLE_SECS, ChapterProgress, ChatState, GameState,
-    InteractableKind, Mana, PlayerStats, PlayerStatsSave, RuneKnowledge, SaveFile, StorySave,
-    WorldState,
+    ActiveInteraction, ChapterProgress, ChatState, GameState, InteractableKind, Mana, PlayerStats,
+    PlayerStatsSave, RuneKnowledge, SaveFile, StorySave, WorldState,
 };
 use nw_renderer::{CameraLook, despawn_world_scene};
 #[allow(clippy::single_component_path_imports)]
@@ -181,10 +180,12 @@ impl Plugin for MenuPlugin {
                 (
                     chat_hotkeys,
                     toggle_pause,
+                    sync_chat_cursor,
                     apply_window_settings,
                     crate::stats::record_frame_stats,
                     crate::stats::toggle_stats_hud,
-                ),
+                )
+                    .chain(),
             )
             .add_systems(EguiPrimaryContextPass, crate::stats::stats_hud_ui)
             .add_systems(
@@ -421,6 +422,7 @@ fn title_screen_ui(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mut logo: ResMut<LogoImage>,
+    settings: Res<GameSettings>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     apply_norse_style(context);
@@ -663,7 +665,9 @@ fn title_screen_ui(
                                     control_row(ui, "Jump / Fly", "Space");
                                     control_row(ui, "Camera Mode", "F4");
                                     control_row(ui, "Performance HUD", "F5");
-                                    control_row(ui, "Chat", "T");
+                                    if settings.chat_enabled {
+                                        control_row(ui, "Chat", "T");
+                                    }
                                     control_row(ui, "Pause / Menu", "Esc");
                                 });
                             });
@@ -856,6 +860,7 @@ fn pause_menu_ui(
     mut contexts: EguiContexts,
     mut next_state: ResMut<NextState<GameState>>,
     mut nav: ResMut<MenuNavigation>,
+    settings: Res<GameSettings>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     apply_norse_style(context);
@@ -1024,7 +1029,9 @@ fn pause_menu_ui(
                             control_row(ui, "Jump / Fly", "Space");
                             control_row(ui, "Camera Mode", "F4");
                             control_row(ui, "Performance HUD", "F5");
-                            control_row(ui, "Chat", "T");
+                            if settings.chat_enabled {
+                                control_row(ui, "Chat", "T");
+                            }
                             control_row(ui, "Resume", "Esc");
 
                             ui.add_space(14.0);
@@ -1302,7 +1309,9 @@ fn settings_menu_ui(
                                     control_row(ui, "Camera Mode", "F4");
                                     control_row(ui, "Performance HUD", "F5");
                                     control_row(ui, "Interact", "E");
-                                    control_row(ui, "Chat", "T");
+                                    if settings.chat_enabled {
+                                        control_row(ui, "Chat", "T");
+                                    }
                                     control_row(ui, "Pause / Back", "Esc");
                                 }
                                 SettingsTab::Gameplay => {
@@ -1317,6 +1326,12 @@ fn settings_menu_ui(
                                     draw_rune_divider(ui, panel_width - 32.0, theme::BORDER_ACCENT);
                                     ui.add_space(10.0);
                                     setting_section_header(ui, "INTERFACE");
+                                    setting_toggle(
+                                        ui,
+                                        "Enable Chat",
+                                        "Press T to open the chat panel and free the mouse. Click outside the panel to return to gameplay.",
+                                        &mut settings.chat_enabled,
+                                    );
                                     setting_toggle(
                                         ui,
                                         "Show Controls Hints",
@@ -1600,6 +1615,7 @@ fn multiplayer_lobby_ui(
 fn chat_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     current_state: Res<State<GameState>>,
+    settings: Res<GameSettings>,
     mut chat: ResMut<ChatState>,
 ) {
     if !matches!(
@@ -1612,12 +1628,56 @@ fn chat_hotkeys(
         return;
     }
 
+    if !settings.chat_enabled {
+        if chat.open {
+            chat.close_chat();
+        }
+        return;
+    }
+
     if chat.open {
         return;
     }
 
     if keys.just_pressed(KeyCode::KeyT) {
         chat.open_chat();
+    }
+}
+
+/// Frees the mouse while chat is open and re-captures it when chat returns to
+/// normal gameplay. Movement and camera look are gated by [`ChatState::open`].
+fn sync_chat_cursor(
+    current_state: Res<State<GameState>>,
+    settings: Res<GameSettings>,
+    mut chat: ResMut<ChatState>,
+    mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    if !matches!(
+        current_state.get(),
+        GameState::Singleplayer | GameState::InGameMultiplayer
+    ) {
+        if chat.open {
+            chat.close_chat();
+        }
+        return;
+    }
+
+    if !settings.chat_enabled && chat.open {
+        chat.close_chat();
+    }
+
+    let cursor_free = chat.open;
+    for mut cursor in &mut cursor_options {
+        let visible = cursor_free;
+        let grab_mode = if cursor_free {
+            CursorGrabMode::None
+        } else {
+            CursorGrabMode::Locked
+        };
+        if cursor.visible != visible || cursor.grab_mode != grab_mode {
+            cursor.visible = visible;
+            cursor.grab_mode = grab_mode;
+        }
     }
 }
 
@@ -1708,8 +1768,9 @@ fn unlock_cursor(mut cursor_options: Query<&mut CursorOptions, With<PrimaryWindo
     }
 }
 
-/// Non-intrusive bottom-right chat panel. Keeps the game undimmed; movement is
-/// gated via [`ChatState`] while open. Camera look remains active.
+/// Non-intrusive bottom-right chat panel. Keeps the game undimmed; movement and
+/// mouse look are gated via [`ChatState`] while open. Messages stay in the
+/// scrollable history, and the whole panel fades out after a quiet period.
 fn chat_ui(
     mut contexts: EguiContexts,
     time: Res<Time>,
@@ -1718,26 +1779,35 @@ fn chat_ui(
 ) -> Result {
     chat.tick(time.delta_secs());
 
-    let context = contexts.ctx_mut()?;
-    let viewport = context.viewport_rect();
-
-    // Recent messages shown inside the chat box without a full-screen overlay.
-    let visible: Vec<_> = chat
-        .messages
-        .iter()
-        .rev()
-        .filter(|m| m.age_secs < CHAT_MESSAGE_VISIBLE_SECS)
-        .take(6)
-        .cloned()
-        .collect();
-
-    if visible.is_empty() && !chat.open {
+    if !settings.chat_enabled {
+        if chat.open {
+            chat.close_chat();
+        }
         return Ok(());
     }
 
-    let has_messages = !visible.is_empty();
+    if !chat.panel_visible() {
+        return Ok(());
+    }
+
+    let context = contexts.ctx_mut()?;
+    let viewport = context.viewport_rect();
+    let input_id = Id::new("ingame_chat_input");
+    let panel_fade = chat.panel_fade();
+    // The panel is more opaque while the chat box has keyboard focus (open
+    // input) and sits as a lighter translucent history box when idle.
+    let focused = chat.open
+        && (chat.request_focus || context.memory(|memory| memory.focused() == Some(input_id)));
+
+    let fill_alpha = ((if focused { 238.0 } else { 148.0 }) * panel_fade) as u8;
+    let stroke_alpha = ((if focused { 210.0 } else { 120.0 }) * panel_fade) as u8;
+    let text_alpha = (255.0 * panel_fade) as u8;
+    let muted_text_alpha = (210.0 * panel_fade) as u8;
+
+    let has_messages = !chat.messages.is_empty();
     let mut submitted = false;
     let mut cancelled = false;
+    let mut panel_rect = Rect::NOTHING;
     let panel_width = (viewport.width() * 0.32).clamp(300.0, 460.0);
     // Sit above the bottom-right controls bar when it is visible; otherwise anchor
     // directly to the bottom-right corner.
@@ -1752,32 +1822,37 @@ fn chat_ui(
         .order(Order::Foreground)
         .interactable(chat.open)
         .show(context, |ui| {
-            egui::Frame::new()
-                .fill(Color32::from_rgba_premultiplied(8, 12, 19, 215))
-                .stroke(Stroke::new(1.0, theme::BORDER_SUBTLE))
+            let frame_response = egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(8, 12, 19, fill_alpha))
+                .stroke(Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(96, 138, 206, stroke_alpha),
+                ))
                 .corner_radius(CornerRadius::same(10))
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
                     ui.set_width(panel_width);
 
                     if has_messages {
-                        ui.vertical(|ui| {
-                            for message in visible.iter().rev() {
-                                let fade = (1.0
-                                    - ((message.age_secs - (CHAT_MESSAGE_VISIBLE_SECS - 1.5))
-                                        .max(0.0)
-                                        / 1.5))
-                                    .clamp(0.0, 1.0);
-                                let alpha = (220.0 * fade) as u8;
-                                ui.label(
-                                    RichText::new(&message.text)
-                                        .font(FontId::proportional(13.0))
-                                        .color(Color32::from_rgba_unmultiplied(
-                                            238, 232, 218, alpha,
-                                        )),
-                                );
-                            }
-                        });
+                        let history_height = (viewport.height() * 0.28).clamp(96.0, 210.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("ingame_chat_history")
+                            .stick_to_bottom(true)
+                            .max_height(history_height)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                ui.set_width(panel_width);
+                                ui.spacing_mut().item_spacing.y = 5.0;
+                                for message in chat.messages.iter() {
+                                    ui.label(
+                                        RichText::new(&message.text)
+                                            .font(FontId::proportional(13.0))
+                                            .color(Color32::from_rgba_unmultiplied(
+                                                238, 232, 218, text_alpha,
+                                            )),
+                                    );
+                                }
+                            });
                     }
 
                     if chat.open && has_messages {
@@ -1791,21 +1866,43 @@ fn chat_ui(
                             ui.label(
                                 RichText::new("Chat")
                                     .font(FontId::proportional(12.0))
-                                    .color(theme::ACCENT),
+                                    .color(Color32::from_rgba_unmultiplied(
+                                        120, 176, 255, text_alpha,
+                                    )),
                             );
+                            let draft_before = chat.draft.clone();
                             let edit = egui::TextEdit::singleline(&mut chat.draft)
-                                .id(Id::new("ingame_chat_input"))
+                                .id(input_id)
                                 .desired_width((panel_width - 48.0).max(120.0))
-                                .hint_text("Say something…")
+                                .hint_text(RichText::new("Say something...").color(
+                                    Color32::from_rgba_unmultiplied(
+                                        150,
+                                        166,
+                                        188,
+                                        muted_text_alpha,
+                                    ),
+                                ))
                                 .frame(egui::Frame::NONE);
                             let response = ui.add(edit);
+                            if draft_before != chat.draft || chat.suppress_open_key || chat.request_focus
+                            {
+                                info!(
+                                    "CHATDBG ui before={:?} after={:?} suppress={} frames={} req={} focused={}",
+                                    draft_before,
+                                    chat.draft,
+                                    chat.suppress_open_key,
+                                    0,
+                                    chat.request_focus,
+                                    response.has_focus()
+                                );
+                            }
                             if chat.request_focus {
                                 response.request_focus();
                                 chat.request_focus = false;
                             }
                             if chat.suppress_open_key {
-                                chat.draft.clear();
-                                chat.suppress_open_key = false;
+                                info!("CHATDBG clearing");
+                                chat.clear_opening_input();
                             }
                             if response.lost_focus()
                                 && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -1818,7 +1915,21 @@ fn chat_ui(
                         });
                     }
                 });
+            panel_rect = frame_response.response.rect;
         });
+
+    if chat.open {
+        // Clicking anywhere outside the chat panel returns to normal gameplay.
+        let clicked_outside = context.input(|i| {
+            i.pointer.primary_clicked()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|pos| !panel_rect.contains(pos))
+        });
+        if clicked_outside {
+            cancelled = true;
+        }
+    }
 
     if submitted {
         chat.send_draft();
@@ -2754,17 +2865,19 @@ fn ingame_hud_ui(
                     .inner_margin(Margin::symmetric(12, 5))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let keys = [
+                            let mut keys = vec![
                                 ("WASD", "Move"),
                                 ("Ctrl", "Sprint"),
                                 ("Shift", "Crouch"),
                                 ("Space", "Jump/Fly"),
                                 ("F4", "Camera"),
                                 ("F5", "Stats"),
-                                ("T", "Chat"),
-                                ("E", "Interact"),
-                                ("Esc", "Menu"),
                             ];
+                            if settings.chat_enabled {
+                                keys.push(("T", "Chat"));
+                            }
+                            keys.push(("E", "Interact"));
+                            keys.push(("Esc", "Menu"));
                             for (key, act) in keys {
                                 ui.label(
                                     RichText::new(key)

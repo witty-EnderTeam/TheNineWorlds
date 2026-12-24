@@ -8,7 +8,7 @@ pub mod save;
 pub mod world;
 
 pub use account::{Account, AccountSystem};
-pub use chat::{CHAT_MESSAGE_VISIBLE_SECS, ChatMessage, ChatState};
+pub use chat::{CHAT_FADE_DELAY_SECS, CHAT_FADE_DURATION_SECS, ChatMessage, ChatState};
 pub use game_state::GameState;
 pub use modding::{ModDisabled, StableObjectId, WORLD_PILLAR_OBJECT_ID};
 pub use mods_index::{ModEntry, ModsIndex};

@@ -83,7 +83,7 @@ pub fn control_camera(
     let delta_secs = time.delta_secs().min(0.05);
     let movement_blocked = chat.blocks_movement();
 
-    if keys.just_pressed(KeyCode::F4) {
+    if !movement_blocked && keys.just_pressed(KeyCode::F4) {
         look.mode = look.mode.next();
         look.orbit_yaw = 0.0;
         look.orbit_pitch = 0.0;
@@ -91,39 +91,43 @@ pub fn control_camera(
 
     let pitch_sign = if settings.invert_y { -1.0 } else { 1.0 };
 
-    look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(0.8, 14.0);
+    // While chat is open the cursor is free for the UI, so mouse look/zoom is parked.
+    if !movement_blocked {
+        look.distance = (look.distance - mouse_scroll.delta.y * 0.55).clamp(0.8, 14.0);
 
-    match look.mode {
-        PlayerCameraMode::FirstPerson => {
-            look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
-            look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity * pitch_sign)
-                .clamp(-FRAC_PI_2, FRAC_PI_2);
-        }
-        PlayerCameraMode::ThirdPerson | PlayerCameraMode::FacingPlayer => {
-            if mouse_buttons.pressed(MouseButton::Right) {
-                look.orbit_yaw = (look.orbit_yaw + mouse_motion.delta.x * sensitivity + PI)
-                    .rem_euclid(2.0 * PI)
-                    - PI;
-                look.orbit_pitch =
-                    (look.orbit_pitch + mouse_motion.delta.y * sensitivity * pitch_sign).clamp(
-                        -FRAC_PI_2 - look.camera_pitch,
-                        FRAC_PI_2 - look.camera_pitch,
-                    );
-            } else {
-                if !mouse_buttons.just_released(MouseButton::Right) {
-                    look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
-                    look.camera_pitch = (look.camera_pitch
-                        + mouse_motion.delta.y * sensitivity * pitch_sign)
-                        .clamp(-FRAC_PI_2, FRAC_PI_2);
-                }
-                let return_factor = (-CAMERA_RETURN_SPEED * delta_secs).exp();
-                look.orbit_yaw *= return_factor;
-                look.orbit_pitch *= return_factor;
-                if look.orbit_yaw.abs() < 0.001 {
-                    look.orbit_yaw = 0.0;
-                }
-                if look.orbit_pitch.abs() < 0.001 {
-                    look.orbit_pitch = 0.0;
+        match look.mode {
+            PlayerCameraMode::FirstPerson => {
+                look.yaw = (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
+                look.pitch = (look.pitch - mouse_motion.delta.y * sensitivity * pitch_sign)
+                    .clamp(-FRAC_PI_2, FRAC_PI_2);
+            }
+            PlayerCameraMode::ThirdPerson | PlayerCameraMode::FacingPlayer => {
+                if mouse_buttons.pressed(MouseButton::Right) {
+                    look.orbit_yaw = (look.orbit_yaw + mouse_motion.delta.x * sensitivity + PI)
+                        .rem_euclid(2.0 * PI)
+                        - PI;
+                    look.orbit_pitch =
+                        (look.orbit_pitch + mouse_motion.delta.y * sensitivity * pitch_sign).clamp(
+                            -FRAC_PI_2 - look.camera_pitch,
+                            FRAC_PI_2 - look.camera_pitch,
+                        );
+                } else {
+                    if !mouse_buttons.just_released(MouseButton::Right) {
+                        look.yaw =
+                            (look.yaw + mouse_motion.delta.x * sensitivity).rem_euclid(2.0 * PI);
+                        look.camera_pitch = (look.camera_pitch
+                            + mouse_motion.delta.y * sensitivity * pitch_sign)
+                            .clamp(-FRAC_PI_2, FRAC_PI_2);
+                    }
+                    let return_factor = (-CAMERA_RETURN_SPEED * delta_secs).exp();
+                    look.orbit_yaw *= return_factor;
+                    look.orbit_pitch *= return_factor;
+                    if look.orbit_yaw.abs() < 0.001 {
+                        look.orbit_yaw = 0.0;
+                    }
+                    if look.orbit_pitch.abs() < 0.001 {
+                        look.orbit_pitch = 0.0;
+                    }
                 }
             }
         }

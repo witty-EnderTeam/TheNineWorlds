@@ -28,6 +28,8 @@ pub struct GameSettings {
     pub show_stats_hud: bool,
     /// Enables flight and grants infinite stamina while enabled.
     pub flying: bool,
+    /// Enables the in-game chat panel and its `T` hotkey.
+    pub chat_enabled: bool,
 }
 
 impl Default for GameSettings {
@@ -47,6 +49,7 @@ impl Default for GameSettings {
             show_controls_hint: true,
             show_stats_hud: false,
             flying: false,
+            chat_enabled: true,
         }
     }
 }
@@ -386,6 +389,30 @@ mod tests {
         assert!(settings.fullscreen);
         assert!(settings.shadows);
         assert_eq!(settings.view_distance, 90.0);
+    }
+
+    #[test]
+    fn legacy_settings_without_chat_enabled_default_enable_chat() {
+        let mut value = serde_json::to_value(GameSettings::default()).expect("settings json");
+        value
+            .as_object_mut()
+            .expect("settings object")
+            .remove("chat_enabled");
+        let settings: GameSettings =
+            serde_json::from_value(value).expect("deserialize legacy settings");
+
+        assert!(settings.chat_enabled);
+    }
+
+    #[test]
+    fn chat_enabled_roundtrips_through_json() {
+        let mut settings = GameSettings::default();
+        settings.chat_enabled = false;
+        let serialized = serde_json::to_string(&settings).expect("serialize settings");
+        let restored: GameSettings =
+            serde_json::from_str(&serialized).expect("deserialize settings");
+
+        assert!(!restored.chat_enabled);
     }
 
     fn story_json(player_position: serde_json::Value) -> serde_json::Value {
